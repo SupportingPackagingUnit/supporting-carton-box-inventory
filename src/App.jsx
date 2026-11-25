@@ -1,0 +1,102 @@
+
+import { Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import Login from "./pages/Login";
+import MainLayout from "./layouts/MainLayout";
+import Inventory from "./pages/Inventory";
+import StockTake from "./pages/StockTake";
+import MasterLocations from "./pages/MasterLocations";
+
+function ProtectedRoute({ children, adminOnly = false }) {
+  const { user, profile, loading, isAdmin } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        Memuat aplikasi...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!profile || !profile.is_active) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        Akun belum aktif atau profil tidak ditemukan.
+      </div>
+    );
+  }
+
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <MainLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Inventory />} />
+
+        <Route path="stock-take" element={<StockTake />} />
+
+        <Route
+          path="stock-out"
+          element={<div>Halaman Stock Out sedang disiapkan.</div>}
+        />
+
+        <Route
+          path="master-items"
+          element={<div>Master Brand & Size sedang disiapkan.</div>}
+        />
+
+        <Route
+          path="master-locations"
+          element={
+            <ProtectedRoute adminOnly>
+              <MasterLocations />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="transactions"
+          element={<div>Riwayat Transaksi sedang disiapkan.</div>}
+        />
+
+        <Route
+          path="users"
+          element={
+            <ProtectedRoute adminOnly>
+              <div>User Management sedang disiapkan.</div>
+            </ProtectedRoute>
+          }
+        />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  );
+}
