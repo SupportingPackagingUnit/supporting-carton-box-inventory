@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import MainLayout from "./layouts/MainLayout";
 import Inventory from "./pages/Inventory";
 import StockTake from "./pages/StockTake";
+import StockIn from "./pages/StockIn";
 import MasterLocations from "./pages/MasterLocations";
 
 function ProtectedRoute({ children, adminOnly = false }) {
@@ -53,6 +54,8 @@ function AppRoutes() {
         <Route index element={<Inventory />} />
 
         <Route path="stock-take" element={<StockTake />} />
+
+        <Route path="stock-in" element={<StockIn />} />
 
         <Route
           path="stock-out"

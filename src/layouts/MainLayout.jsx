@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Boxes,
   ClipboardList,
+  PackagePlus,
   PackageMinus,
   Tags,
   MapPin,
@@ -18,14 +19,15 @@ import { useAuth } from "../context/AuthContext";
 const menuItems = [
   { label: "Stock Inventory", path: "/", icon: Boxes },
   { label: "Stock Take", path: "/stock-take", icon: ClipboardList },
+  { label: "Stock In", path: "/stock-in", icon: PackagePlus },
   { label: "Stock Out", path: "/stock-out", icon: PackageMinus },
   { label: "Master Brand & Size", path: "/master-items", icon: Tags },
   {
-  label: "Master Lokasi",
-  path: "/master-locations",
-  icon: MapPin,
-  adminOnly: true,
-},
+    label: "Master Lokasi",
+    path: "/master-locations",
+    icon: MapPin,
+    adminOnly: true,
+  },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History },
   { label: "User Management", path: "/users", icon: Users, adminOnly: true },
 ];
@@ -59,13 +61,13 @@ export default function MainLayout() {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#171B19] text-white flex flex-col transition-transform lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-[#171B19] text-white transition-transform lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="h-20 px-5 flex items-center justify-between border-b border-white/10">
+        <div className="flex h-20 items-center justify-between border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#80D927] rounded-lg flex items-center justify-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#80D927]">
               <Boxes className="text-[#17220C]" size={23} />
             </div>
             <div>
@@ -78,15 +80,15 @@ export default function MainLayout() {
 
           <button
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden text-gray-300"
+            className="text-gray-300 lg:hidden"
             aria-label="Tutup menu"
           >
             <X size={22} />
           </button>
         </div>
 
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <p className="text-[10px] uppercase tracking-widest text-gray-500 px-3 py-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto p-4">
+          <p className="px-3 py-3 text-[10px] uppercase tracking-widest text-gray-500">
             Menu utama
           </p>
 
@@ -102,9 +104,9 @@ export default function MainLayout() {
                   end={item.path === "/"}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition ${
+                    `flex items-center gap-3 rounded-lg px-3 py-3 text-sm transition ${
                       isActive
-                        ? "bg-[#80D927] text-[#17220C] font-semibold"
+                        ? "bg-[#80D927] font-semibold text-[#17220C]"
                         : "text-gray-300 hover:bg-white/10"
                     }`
                   }
@@ -116,18 +118,18 @@ export default function MainLayout() {
             })}
         </nav>
 
-        <div className="p-4 border-t border-white/10">
-          <p className="text-sm font-medium truncate">
+        <div className="border-t border-white/10 p-4">
+          <p className="truncate text-sm font-medium">
             {profile?.full_name || user?.email}
           </p>
-          <p className="text-xs text-gray-400 mt-1 mb-4">
+          <p className="mb-4 mt-1 text-xs text-gray-400">
             {profile?.role?.replaceAll("_", " ")}
           </p>
 
           <button
             onClick={handleLogout}
             disabled={loggingOut}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-300 hover:bg-white/10"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-gray-300 hover:bg-white/10 disabled:opacity-50"
           >
             <LogOut size={18} />
             {loggingOut ? "Keluar..." : "Logout"}
@@ -135,11 +137,11 @@ export default function MainLayout() {
         </div>
       </aside>
 
-      <div className="lg:ml-72 min-h-screen flex flex-col">
-        <header className="h-16 bg-white border-b border-gray-200 px-4 sm:px-6 flex items-center gap-4">
+      <div className="flex min-h-screen flex-col lg:ml-72">
+        <header className="flex h-16 items-center gap-4 border-b border-gray-200 bg-white px-4 sm:px-6">
           <button
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden text-gray-700"
+            className="text-gray-700 lg:hidden"
             aria-label="Buka menu"
           >
             <Menu size={23} />
