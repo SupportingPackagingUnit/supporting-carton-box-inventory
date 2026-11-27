@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
   async function loadProfile(currentUser) {
     if (!currentUser) {
       setProfile(null);
-      return;
+      return null;
     }
 
     const { data, error } = await supabase
@@ -30,34 +30,36 @@ export function AuthProvider({ children }) {
     if (error) {
       console.error("Gagal mengambil profil:", error.message);
       setProfile(null);
-      return;
+      return null;
     }
 
     setProfile(data);
+    return data;
   }
 
   useEffect(() => {
     let mounted = true;
 
     async function initialize() {
-      const { data, error } = await supabase.auth.getSession();
+      try {
+        const { data, error } = await supabase.auth.getSession();
 
-      if (error) {
-        console.error(error.message);
+        if (error) throw error;
+        if (!mounted) return;
+
+        const currentSession = data?.session ?? null;
+
+        setSession(currentSession);
+        setUser(currentSession?.user ?? null);
+
+        if (currentSession?.user) {
+          await loadProfile(currentSession.user);
+        }
+      } catch (error) {
+        console.error("Gagal memuat sesi:", error.message);
+      } finally {
+        if (mounted) setLoading(false);
       }
-
-      if (!mounted) return;
-
-      const currentSession = data?.session ?? null;
-
-      setSession(currentSession);
-      setUser(currentSession?.user ?? null);
-
-      if (currentSession?.user) {
-        await loadProfile(currentSession.user);
-      }
-
-      if (mounted) setLoading(false);
     }
 
     initialize();
@@ -76,13 +78,12 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      // Jalankan pengambilan profil setelah callback auth selesai.
       setTimeout(() => {
-        if (mounted) {
-          loadProfile(newSession.user).finally(() => {
-            if (mounted) setLoading(false);
-          });
-        }
+        if (!mounted) return;
+
+        loadProfile(newSession.user).finally(() => {
+          if (mounted) setLoading(false);
+        });
       }, 0);
     });
 
@@ -92,15 +93,52 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  async function login(email, password) {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+  async function login(username, password) {
+    const { data, error } = await supabase.functions.invoke(
+      "login-username",
+      {
+        body: {
+          username: username.trim().toLowerCase(),
+          password,
+        },
+      }
+    );
 
-    if (error) throw error;
+    if (error) {
+      let message = "Gagal menghubungi layanan login.";
 
-    return data;
+      try {
+        const responseData = await error.context?.json();
+        if (responseData?.error) {
+          message = responseData.error;
+        }
+      } catch {
+        // Gunakan pesan umum jika respons tidak dapat dibaca.
+      }
+
+      throw new Error(message);
+    }
+
+    if (data?.error) {
+      throw new Error(data.error);
+    }
+
+    if (
+      !data?.session?.access_token ||
+      !data?.session?.refresh_token
+    ) {
+      throw new Error("Respons login tidak valid.");
+    }
+
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      });
+
+    if (sessionError) throw sessionError;
+
+    return sessionData;
   }
 
   async function logout() {
@@ -119,6 +157,7 @@ export function AuthProvider({ children }) {
     isAdmin:
       profile?.role === "super_admin" ||
       profile?.role === "supporting_admin",
+    isSuperAdmin: profile?.role === "super_admin",
     isSupervisor: profile?.role === "supervisor",
   };
 

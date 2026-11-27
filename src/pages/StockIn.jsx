@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { useAuth } from "../context/AuthContext";
 
 const initialForm = {
   item_id: "",
@@ -45,8 +46,13 @@ function getErrorMessage(error) {
 }
 
 export default function StockIn() {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [preferredLocationId, setPreferredLocationId] = useState("");
+  const [locationsReady, setLocationsReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(initialForm);
@@ -62,7 +68,7 @@ export default function StockIn() {
     setLoading(true);
 
     try {
-      const [itemsResult, transactionsResult] = await Promise.all([
+      const [itemsResult, locationsResult, transactionsResult] = await Promise.all([
         supabase
           .from("item_catalog")
           .select(
@@ -73,15 +79,23 @@ export default function StockIn() {
           .order("size", { ascending: true }),
 
         supabase
+          .from("locations")
+          .select("id, code, description, is_active")
+          .order("id", { ascending: true }),
+
+        supabase
           .from("stock_in_transactions")
           .select("*")
           .order("created_at", { ascending: false }),
       ]);
 
       if (itemsResult.error) throw itemsResult.error;
+      if (locationsResult.error) throw locationsResult.error;
       if (transactionsResult.error) throw transactionsResult.error;
 
       setItems(itemsResult.data || []);
+      setLocations(locationsResult.data || []);
+      setLocationsReady(true);
       setTransactions(transactionsResult.data || []);
     } catch (error) {
       setNotice({
@@ -97,9 +111,48 @@ export default function StockIn() {
     loadData();
   }, [loadData]);
 
+  // Muat preferensi lokasi berdasarkan akun yang sedang login.
+  // Default pertama kali adalah lokasi berkode PENERIMAAN.
+  useEffect(() => {
+    if (!locationsReady || !user?.id) return;
+
+    const activeLocations = locations.filter((location) => location.is_active);
+    const defaultLocation = activeLocations.find(
+      (location) => location.code === "PENERIMAAN"
+    );
+    const storageKey = `stock_in_last_location_${user.id}`;
+    const savedLocationId = window.localStorage.getItem(storageKey);
+    const savedLocationIsValid = activeLocations.some(
+      (location) => String(location.id) === String(savedLocationId)
+    );
+    const initialLocationId = savedLocationIsValid
+      ? String(savedLocationId)
+      : defaultLocation
+        ? String(defaultLocation.id)
+        : "";
+
+    setPreferredLocationId(initialLocationId);
+    setSelectedLocationId(initialLocationId);
+  }, [locationsReady, locations, user?.id]);
+
+  function handleLocationChange(value) {
+    setSelectedLocationId(value);
+
+    // Perubahan lokasi saat koreksi hanya berlaku untuk transaksi tersebut.
+    // Preferensi operator hanya berubah ketika mengisi transaksi baru.
+    if (!editingId && user?.id && value) {
+      setPreferredLocationId(value);
+      window.localStorage.setItem(`stock_in_last_location_${user.id}`, value);
+    }
+  }
+
   const itemMap = useMemo(() => {
     return new Map(items.map((item) => [String(item.id), item]));
   }, [items]);
+
+  const locationMap = useMemo(() => {
+    return new Map(locations.map((location) => [String(location.id), location]));
+  }, [locations]);
 
   const filteredItems = useMemo(() => {
     const keyword = searchItem.trim().toLowerCase();
@@ -130,9 +183,12 @@ export default function StockIn() {
 
     return transactions.filter((transaction) => {
       const item = itemMap.get(String(transaction.item_id));
+      const location = locationMap.get(String(transaction.location_id));
 
       const searchable = [
         transaction.transaction_no,
+        location?.code,
+        location?.description,
         transaction.received_from,
         transaction.reference,
         transaction.notes,
@@ -152,7 +208,7 @@ export default function StockIn() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [transactions, itemMap, searchHistory, statusFilter]);
+  }, [transactions, itemMap, locationMap, searchHistory, statusFilter]);
 
   function updateForm(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -161,6 +217,7 @@ export default function StockIn() {
   function resetForm() {
     setForm(initialForm);
     setEditingId(null);
+    setSelectedLocationId(preferredLocationId);
     setSearchItem("");
   }
 
@@ -168,6 +225,7 @@ export default function StockIn() {
     if (transaction.status !== "posted") return;
 
     setEditingId(transaction.id);
+    setSelectedLocationId(String(transaction.location_id || ""));
     setForm({
       item_id: String(transaction.item_id),
       bottom_qty: String(transaction.bottom_qty),
@@ -190,6 +248,11 @@ export default function StockIn() {
 
     const bottomQty = Number(form.bottom_qty);
     const topQty = Number(form.top_qty);
+
+    if (!selectedLocationId) {
+      setNotice({ type: "error", message: "Pilih lokasi Stock In terlebih dahulu." });
+      return;
+    }
 
     if (!form.item_id) {
       setNotice({ type: "error", message: "Pilih Brand dan Size terlebih dahulu." });
@@ -222,6 +285,7 @@ export default function StockIn() {
 
     try {
       const commonPayload = {
+        p_location_id: Number(selectedLocationId),
         p_item_id: Number(form.item_id),
         p_bottom_qty: bottomQty,
         p_top_qty: topQty,
@@ -389,7 +453,9 @@ export default function StockIn() {
               {editingId ? "Koreksi Stock In" : "Form Penerimaan Barang"}
             </h2>
             <p className="mt-1 text-xs text-gray-500">
-              Lokasi penerimaan otomatis: PENERIMAAN – BELUM DITEMPATKAN
+              {editingId
+                ? "Periksa lokasi transaksi sebelum menyimpan koreksi."
+                : "Pilih lokasi tujuan penerimaan barang."}
             </p>
           </div>
 
@@ -406,6 +472,36 @@ export default function StockIn() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              Lokasi Stock In <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={selectedLocationId}
+              onChange={(event) => handleLocationChange(event.target.value)}
+              disabled={saving || !locationsReady}
+              required
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 disabled:bg-gray-100"
+            >
+              <option value="">
+                {locationsReady ? "Pilih lokasi Stock In" : "Memuat lokasi..."}
+              </option>
+              {locations
+                .filter((location) => location.is_active || String(location.id) === selectedLocationId)
+                .map((location) => (
+                  <option key={location.id} value={String(location.id)} disabled={!location.is_active}>
+                    {location.code} – {location.description || (location.is_active ? "" : "Tidak aktif")}
+                    {!location.is_active ? " (Tidak aktif)" : ""}
+                  </option>
+                ))}
+            </select>
+            <p className="mt-1.5 text-xs text-gray-500">
+              {editingId
+                ? "Lokasi ini adalah lokasi transaksi yang sedang dikoreksi. Perubahan akan dicatat dalam audit."
+                : "Lokasi pilihan akan digunakan untuk transaksi berikutnya dan diingat per akun operator."}
+            </p>
+          </div>
+
           <div>
             <label className="mb-2 block text-sm font-medium text-gray-700">
               Cari Brand / Size / No Material
@@ -577,7 +673,7 @@ export default function StockIn() {
 
             <button
               type="submit"
-              disabled={saving || loading}
+              disabled={saving || loading || !locationsReady || !selectedLocationId}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {editingId ? <Save size={17} /> : <PackagePlus size={17} />}
@@ -637,11 +733,12 @@ export default function StockIn() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1050px] text-left text-sm">
+            <table className="w-full min-w-[1180px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-4 py-3">Transaksi</th>
                   <th className="px-4 py-3">Brand / Size</th>
+                  <th className="px-4 py-3">Lokasi</th>
                   <th className="px-4 py-3 text-right">Bottom</th>
                   <th className="px-4 py-3 text-right">Top</th>
                   <th className="px-4 py-3">Diterima Dari</th>
@@ -654,6 +751,7 @@ export default function StockIn() {
               <tbody className="divide-y divide-gray-100">
                 {filteredTransactions.map((transaction) => {
                   const item = itemMap.get(String(transaction.item_id));
+                  const location = locationMap.get(String(transaction.location_id));
                   const isPosted = transaction.status === "posted";
 
                   return (
@@ -674,6 +772,15 @@ export default function StockIn() {
                         <p className="mt-1 text-xs text-gray-500">
                           {item?.size || "-"}
                           {item?.size_code ? ` (${item.size_code})` : ""}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-gray-800">
+                          {location?.code || `ID ${transaction.location_id}`}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          {location?.description || "Lokasi tidak ditemukan"}
                         </p>
                       </td>
 

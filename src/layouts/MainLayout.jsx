@@ -29,12 +29,18 @@ const menuItems = [
     adminOnly: true,
   },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History },
-  { label: "User Management", path: "/users", icon: Users, adminOnly: true },
+  {
+    label: "User Management",
+    path: "/users",
+    icon: Users,
+    superAdminOnly: true,
+  },
 ];
 
 export default function MainLayout() {
-  const { profile, user, logout, isAdmin } = useAuth();
+  const { profile, user, logout, isAdmin, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -70,6 +76,7 @@ export default function MainLayout() {
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#80D927]">
               <Boxes className="text-[#17220C]" size={23} />
             </div>
+
             <div>
               <p className="font-bold tracking-wide">SUPPORTING</p>
               <p className="text-[10px] tracking-[0.2em] text-[#80D927]">
@@ -93,7 +100,11 @@ export default function MainLayout() {
           </p>
 
           {menuItems
-            .filter((item) => !item.adminOnly || isAdmin)
+            .filter((item) => {
+              if (item.superAdminOnly) return isSuperAdmin;
+              if (item.adminOnly) return isAdmin;
+              return true;
+            })
             .map((item) => {
               const Icon = item.icon;
 
@@ -120,8 +131,9 @@ export default function MainLayout() {
 
         <div className="border-t border-white/10 p-4">
           <p className="truncate text-sm font-medium">
-            {profile?.full_name || user?.email}
+            {profile?.full_name || profile?.username || user?.email}
           </p>
+
           <p className="mb-4 mt-1 text-xs text-gray-400">
             {profile?.role?.replaceAll("_", " ")}
           </p>

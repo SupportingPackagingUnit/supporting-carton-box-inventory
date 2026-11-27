@@ -1,15 +1,21 @@
 
 import { Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+
 import Login from "./pages/Login";
 import MainLayout from "./layouts/MainLayout";
 import Inventory from "./pages/Inventory";
 import StockTake from "./pages/StockTake";
 import StockIn from "./pages/StockIn";
 import MasterLocations from "./pages/MasterLocations";
+import UserManagement from "./pages/UserManagement";
 
-function ProtectedRoute({ children, adminOnly = false }) {
-  const { user, profile, loading, isAdmin } = useAuth();
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+  superAdminOnly = false,
+}) {
+  const { user, profile, loading, isAdmin, isSuperAdmin } = useAuth();
 
   if (loading) {
     return (
@@ -29,6 +35,10 @@ function ProtectedRoute({ children, adminOnly = false }) {
         Akun belum aktif atau profil tidak ditemukan.
       </div>
     );
+  }
+
+  if (superAdminOnly && !isSuperAdmin) {
+    return <Navigate to="/" replace />;
   }
 
   if (adminOnly && !isAdmin) {
@@ -84,8 +94,8 @@ function AppRoutes() {
         <Route
           path="users"
           element={
-            <ProtectedRoute adminOnly>
-              <div>User Management sedang disiapkan.</div>
+            <ProtectedRoute superAdminOnly>
+              <UserManagement />
             </ProtectedRoute>
           }
         />
