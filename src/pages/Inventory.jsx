@@ -292,7 +292,9 @@ export default function Inventory() {
           Number.isFinite(sheets) &&
           sheets > 0;
 
-        const weightPerBox = validWeight
+        // Berat satu SET = isi 5 ream (TOP + BOTTOM sebagai satu pasangan).
+        // Berat fisik TOP dan BOTTOM tidak dihitung.
+        const weightPerSet = validWeight
           ? (area * gsm * sheets * ream) / 1_000_000_000_000
           : null;
 
@@ -303,31 +305,20 @@ export default function Inventory() {
             bottom: 0,
             top: 0,
           };
-
-          const bottomWeight =
-            weightPerBox === null
-              ? null
-              : weightPerBox * balance.bottom;
-
-          const topWeight =
-            weightPerBox === null
-              ? null
-              : weightPerBox * balance.top;
+          const completeSets = Math.min(
+            balance.bottom,
+            balance.top
+          );
 
           return {
             ...location,
             bottom: balance.bottom,
             top: balance.top,
-            completeSets: Math.min(
-              balance.bottom,
-              balance.top
-            ),
-            bottomWeight,
-            topWeight,
+            completeSets,
             totalWeight:
-              bottomWeight === null || topWeight === null
+              weightPerSet === null
                 ? null
-                : bottomWeight + topWeight,
+                : weightPerSet * completeSets,
           };
         });
 
@@ -340,26 +331,19 @@ export default function Inventory() {
           (total, location) => total + location.top,
           0
         );
-
-        const bottomWeight =
-          weightPerBox === null ? null : weightPerBox * bottom;
-
-        const topWeight =
-          weightPerBox === null ? null : weightPerBox * top;
+        const completeSets = Math.min(bottom, top);
 
         return {
           ...item,
           area,
-          weightPerBox,
+          weightPerSet,
           bottom,
           top,
-          completeSets: Math.min(bottom, top),
-          bottomWeight,
-          topWeight,
+          completeSets,
           totalWeight:
-            bottomWeight === null || topWeight === null
+            weightPerSet === null
               ? null
-              : bottomWeight + topWeight,
+              : weightPerSet * completeSets,
           locations: itemLocations,
           images: imageMap.get(item.id) || [],
         };
@@ -514,28 +498,23 @@ export default function Inventory() {
           totalItems: total.totalItems + 1,
           totalBottom: total.totalBottom + item.bottom,
           totalTop: total.totalTop + item.top,
-          totalBottomWeight:
-            total.totalBottomWeight + (item.bottomWeight ?? 0),
-          totalTopWeight:
-            total.totalTopWeight + (item.topWeight ?? 0),
+          totalWeight: total.totalWeight + (item.totalWeight ?? 0),
           unknownWeightItems:
             total.unknownWeightItems +
-            (item.weightPerBox === null ? 1 : 0),
+            (item.weightPerSet === null ? 1 : 0),
         }),
         {
           totalItems: 0,
           totalBottom: 0,
           totalTop: 0,
-          totalBottomWeight: 0,
-          totalTopWeight: 0,
+          totalWeight: 0,
           unknownWeightItems: 0,
         }
       ),
     [items]
   );
 
-  const totalWeight =
-    summary.totalBottomWeight + summary.totalTopWeight;
+  const totalWeight = summary.totalWeight;
 
   const filteredWeight = filteredItems.reduce(
     (total, item) => total + (item.totalWeight ?? 0),

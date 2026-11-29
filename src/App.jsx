@@ -7,6 +7,7 @@ import MainLayout from "./layouts/MainLayout";
 import Inventory from "./pages/Inventory";
 import StockTake from "./pages/StockTake";
 import StockIn from "./pages/StockIn";
+import StockOut from "./pages/StockOut";
 import MasterLocations from "./pages/MasterLocations";
 import UserManagement from "./pages/UserManagement";
 
@@ -67,10 +68,7 @@ function AppRoutes() {
 
         <Route path="stock-in" element={<StockIn />} />
 
-        <Route
-          path="stock-out"
-          element={<div>Halaman Stock Out sedang disiapkan.</div>}
-        />
+        <Route path="stock-out" element={<StockOut />} />
 
         <Route
           path="master-items"

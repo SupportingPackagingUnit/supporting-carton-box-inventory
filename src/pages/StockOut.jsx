@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ArrowUpFromLine, Search, RefreshCw, Plus, Trash2, Save, Pencil,
+  Ban, X, Package, AlertCircle, CheckCircle2,
+} from "lucide-react";
+import { supabase } from "../lib/supabase";
+
+const DESTINATIONS = ["Cut Size 1", "Cut Size 2", "Cut Size 3", "Cut Size 4", "Cut Size 5", "Finishing GSP"];
+const emptyLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", location_id: "", destination: "Cut Size 1", bottom_qty: "0", top_qty: "0", notes: "", itemSearch: "" });
+const localDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
+const initialShift = () => {
+  const hour = new Date().getHours();
+  if (hour >= 7 && hour < 15) return "Shift 1";
+  if (hour >= 15 && hour < 23) return "Shift 2";
+  return "";
+};
+const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
+const errMsg = (e) => e?.message || "Terjadi kesalahan. Silakan coba kembali.";
+const fmtDateTime = (v) => v ? new Date(v).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-";
+const fmtDate = (v) => v ? new Date(`${v}T00:00:00`).toLocaleDateString("id-ID", { dateStyle: "medium" }) : "-";
+
+export default function StockOut() {
+  const [items, setItems] = useState([]);
+  const [locations, setLocations] = useState([]);
+  const [balances, setBalances] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [details, setDetails] = useState([]);
+  const [transactionDate, setTransactionDate] = useState(localDate());
+  const [shift, setShift] = useState(initialShift());
+  const [reference, setReference] = useState("");
+  const [headerNotes, setHeaderNotes] = useState("");
+  const [lines, setLines] = useState([emptyLine()]);
+  const [editing, setEditing] = useState(null);
+  const [reason, setReason] = useState("");
+  const [voidTarget, setVoidTarget] = useState(null);
+  const [voidReason, setVoidReason] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState({ type: "", message: "" });
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [itemRes, locRes, balRes, txRes, detailRes] = await Promise.all([
+        supabase.from("item_catalog").select("id, brand, size, gsm, ream_per_box, sheets_per_ream, size_code, no_material, no_sc, is_active").eq("is_active", true).order("brand").order("size"),
+        supabase.from("locations").select("id, code, description, is_active").order("code"),
+        supabase.from("inventory_balances").select("location_id, item_id, bottom_good, top_good"),
+        supabase.from("stock_out_transactions").select("*").order("created_at", { ascending: false }).limit(300),
+        supabase.from("stock_out_transaction_details").select("*").order("line_no"),
+      ]);
+      for (const r of [itemRes, locRes, balRes, txRes, detailRes]) if (r.error) throw r.error;
+      setItems(itemRes.data || []);
+      setLocations(locRes.data || []);
+      setBalances(balRes.data || []);
+      setTransactions(txRes.data || []);
+      setDetails(detailRes.data || []);
+    } catch (e) {
+      setNotice({ type: "error", message: `Gagal memuat data: ${errMsg(e)}` });
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const itemMap = useMemo(() => new Map(items.map((x) => [String(x.id), x])), [items]);
+  const locationMap = useMemo(() => new Map(locations.map((x) => [String(x.id), x])), [locations]);
+  const balanceMap = useMemo(() => {
+    const map = new Map();
+    for (const b of balances) map.set(`${b.item_id}:${b.location_id}`, { bottom: Number(b.bottom_good || 0), top: Number(b.top_good || 0) });
+    return map;
+  }, [balances]);
+  const detailMap = useMemo(() => {
+    const map = new Map();
+    for (const d of details) {
+      const arr = map.get(String(d.transaction_id)) || [];
+      arr.push(d); map.set(String(d.transaction_id), arr);
+    }
+    return map;
+  }, [details]);
+  const circulation = locations.find((l) => l.code === "PENERIMAAN");
+
+  function patchLine(key, patch) {
+    setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
+  }
+  function resetForm(keepDateShift = true) {
+    setLines([emptyLine()]); setReference(""); setHeaderNotes(""); setEditing(null); setReason("");
+    if (!keepDateShift) { setTransactionDate(localDate()); setShift(initialShift()); }
+  }
+  function itemMatches(item, keyword) {
+    const q = keyword.trim().toLowerCase();
+    if (!q) return false;
+    return [item.brand, item.size, item.size_code, item.no_material, item.no_sc, item.gsm]
+      .filter(Boolean).join(" ").toLowerCase().includes(q);
+  }
+  function availableLocations(itemId) {
+    if (!itemId) return [];
+    return locations.filter((loc) => {
+      if (!loc.is_active) return false;
+      if (String(loc.id) === String(circulation?.id)) return true;
+      const b = balanceMap.get(`${itemId}:${loc.id}`);
+      return b && (b.bottom > 0 || b.top > 0);
+    }).sort((a, b) => {
+      if (a.code === "PENERIMAAN") return -1;
+      if (b.code === "PENERIMAAN") return 1;
+      return a.code.localeCompare(b.code, "id", { numeric: true });
+    });
+  }
+  function lineStock(line) {
+    if (!line.item_id || !line.location_id) return { bottom: 0, top: 0 };
+    return balanceMap.get(`${line.item_id}:${line.location_id}`) || { bottom: 0, top: 0 };
+  }
+  function totalsForLine(line) {
+    const stock = lineStock(line);
+    const other = lines.filter((x) => x.key !== line.key && x.item_id === line.item_id && x.location_id === line.location_id);
+    return {
+      bottom: other.reduce((s, x) => s + (Number(x.bottom_qty) || 0), 0),
+      top: other.reduce((s, x) => s + (Number(x.top_qty) || 0), 0),
+      stock,
+    };
+  }
+  function selectItem(line, item) {
+    patchLine(line.key, { item_id: String(item.id), itemSearch: "", location_id: "" });
+  }
+  function addLine() { setLines((current) => [...current, emptyLine()]); }
+  function removeLine(key) { setLines((current) => current.length === 1 ? [emptyLine()] : current.filter((x) => x.key !== key)); }
+
+  function validateLines() {
+    if (!transactionDate) return "Tanggal transaksi wajib diisi.";
+    if (!shift) return "Pilih shift terlebih dahulu.";
+    if (!lines.length) return "Tambahkan minimal satu detail.";
+    const totals = new Map();
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const bottom = Number(line.bottom_qty); const top = Number(line.top_qty);
+      if (!line.item_id) return `Pilih item pada baris ${i + 1}.`;
+      if (!line.location_id) return `Pilih lokasi sumber pada baris ${i + 1}.`;
+      if (!line.destination) return `Pilih tujuan pada baris ${i + 1}.`;
+      if (!Number.isInteger(bottom) || !Number.isInteger(top) || bottom < 0 || top < 0 || bottom + top <= 0) return `Jumlah TOP/BOTTOM baris ${i + 1} harus bilangan bulat, tidak negatif, dan total lebih dari nol.`;
+      const key = `${line.item_id}:${line.location_id}`;
+      const sum = totals.get(key) || { bottom: 0, top: 0, line: i + 1 };
+      sum.bottom += bottom; sum.top += top; totals.set(key, sum);
+    }
+    for (const [key, sum] of totals) {
+      const stock = balanceMap.get(key) || { bottom: 0, top: 0 };
+      if (sum.bottom > stock.bottom || sum.top > stock.top) {
+        const [itemId, locId] = key.split(":");
+        const item = itemMap.get(itemId); const loc = locationMap.get(locId);
+        return `Stok tidak cukup untuk ${item?.brand || "item"} di ${loc?.code || "lokasi"}. Tersedia Bottom ${fmt(stock.bottom)} dan Top ${fmt(stock.top)}; diminta Bottom ${fmt(sum.bottom)} dan Top ${fmt(sum.top)}.`;
+      }
+    }
+    if (editing && !reason.trim()) return "Alasan koreksi wajib diisi.";
+    return "";
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault(); setNotice({ type: "", message: "" });
+    const validation = validateLines();
+    if (validation) { setNotice({ type: "error", message: validation }); return; }
+    setSaving(true);
+    try {
+      const payload = lines.map((line) => ({
+        location_id: Number(line.location_id), item_id: Number(line.item_id), destination: line.destination,
+        bottom_qty: Number(line.bottom_qty), top_qty: Number(line.top_qty), notes: line.notes.trim() || null,
+      }));
+      const args = {
+        p_transaction_date: transactionDate, p_shift: shift,
+        p_reference: reference.trim() || null, p_notes: headerNotes.trim() || null,
+        p_details: payload,
+      };
+      const result = editing
+        ? await supabase.rpc("update_stock_out_multi", { p_transaction_id: editing.id, ...args, p_reason: reason.trim() })
+        : await supabase.rpc("create_stock_out_multi", args);
+      if (result.error) throw result.error;
+      setNotice({ type: "success", message: editing ? "Transaksi Stock Out berhasil dikoreksi." : "Stock Out berhasil disimpan." });
+      resetForm(true); await loadData();
+    } catch (e2) { setNotice({ type: "error", message: errMsg(e2) }); }
+    finally { setSaving(false); }
+  }
+
+  function startEdit(tx) {
+    if (tx.status !== "posted") return;
+    const rows = detailMap.get(String(tx.id)) || [];
+    let editRows = rows.map((d) => ({ ...emptyLine(), item_id: String(d.item_id), location_id: String(d.location_id), destination: d.destination, bottom_qty: String(d.bottom_qty), top_qty: String(d.top_qty), notes: d.notes || "" }));
+    if (!editRows.length && tx.item_id) editRows = [{ ...emptyLine(), item_id: String(tx.item_id), location_id: String(tx.location_id || ""), destination: tx.destination || DESTINATIONS[0], bottom_qty: String(tx.bottom_qty || 0), top_qty: String(tx.top_qty || 0), notes: "" }];
+    setEditing(tx); setTransactionDate(tx.transaction_date || localDate()); setShift(tx.shift || "");
+    setReference(tx.reference || ""); setHeaderNotes(tx.notes || ""); setLines(editRows.length ? editRows : [emptyLine()]); setReason("");
+    setNotice({ type: "", message: "" }); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  async function handleVoid() {
+    if (!voidTarget) return;
+    if (!voidReason.trim()) { setNotice({ type: "error", message: "Alasan pembatalan wajib diisi." }); return; }
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("void_stock_out", { p_transaction_id: voidTarget.id, p_reason: voidReason.trim() });
+      if (error) throw error;
+      setVoidTarget(null); setVoidReason(""); setNotice({ type: "success", message: "Transaksi berhasil dibatalkan dan stok dikembalikan." }); await loadData();
+    } catch (e) { setNotice({ type: "error", message: errMsg(e) }); }
+    finally { setSaving(false); }
+  }
+
+  const filteredTransactions = useMemo(() => transactions.filter((tx) => {
+    if (statusFilter !== "all" && tx.status !== statusFilter) return false;
+    const rows = detailMap.get(String(tx.id)) || [];
+    const legacyItem = itemMap.get(String(tx.item_id));
+    const text = [tx.transaction_no, tx.reference, tx.notes, tx.shift, tx.transaction_date,
+      ...rows.flatMap((d) => { const it = itemMap.get(String(d.item_id)); const loc = locationMap.get(String(d.location_id)); return [it?.brand, it?.size, it?.size_code, it?.no_material, loc?.code, d.destination]; }),
+      legacyItem?.brand, legacyItem?.size, locationMap.get(String(tx.location_id))?.code,
+    ].filter(Boolean).join(" ").toLowerCase();
+    return !historySearch.trim() || text.includes(historySearch.trim().toLowerCase());
+  }), [transactions, detailMap, itemMap, locationMap, statusFilter, historySearch]);
+
+  const postedCount = transactions.filter((x) => x.status === "posted").length;
+  const voidCount = transactions.filter((x) => x.status === "void").length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]"><ArrowUpFromLine size={25} /></div>
+          <div><h1 className="text-2xl font-bold text-gray-800">Stock Out</h1><p className="mt-1 text-sm text-gray-500">Pengeluaran material ke area produksi.</p></div>
+        </div>
+        <button type="button" onClick={loadData} disabled={loading} className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh</button>
+      </div>
+
+      {notice.message && <div className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>
+        {notice.type === "success" ? <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> : <AlertCircle size={18} className="mt-0.5 shrink-0" />}<span>{notice.message}</span><button type="button" onClick={() => setNotice({ type: "", message: "" })} className="ml-auto"><X size={16} /></button>
+      </div>}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Total Transaksi</p><p className="mt-1 text-2xl font-bold text-gray-800">{fmt(transactions.length)}</p></div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Transaksi Posted</p><p className="mt-1 text-2xl font-bold text-green-700">{fmt(postedCount)}</p></div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Transaksi Void</p><p className="mt-1 text-2xl font-bold text-red-600">{fmt(voidCount)}</p></div>
+      </div>
+
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Satu transaksi dapat berisi banyak item, lokasi sumber, dan tujuan.</p></div>
+          {editing && <button type="button" onClick={() => resetForm(true)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100"><X size={16} /> Batal Koreksi</button>}
+        </div>
+        <form onSubmit={handleSubmit} className="space-y-5 p-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block text-sm font-medium text-gray-700">Tanggal Transaksi *<input type="date" value={transactionDate} onChange={(e) => setTransactionDate(e.target.value)} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
+            <label className="block text-sm font-medium text-gray-700">Shift *<select value={shift} onChange={(e) => setShift(e.target.value)} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#80D927]"><option value="">Pilih Shift</option><option>Shift 1</option><option>Shift 2</option></select></label>
+            <label className="block text-sm font-medium text-gray-700">No. Referensi<input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Opsional" disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
+            <label className="block text-sm font-medium text-gray-700">Catatan Transaksi<input value={headerNotes} onChange={(e) => setHeaderNotes(e.target.value)} placeholder="Opsional" disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
+          </div>
+          {!shift && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Di luar jam shift yang dikenali otomatis. Silakan pilih shift secara manual.</p>}
+
+          <div className="space-y-4">
+            {lines.map((line, index) => {
+              const selected = itemMap.get(String(line.item_id));
+              const suggestions = line.itemSearch.trim() ? items.filter((item) => itemMatches(item, line.itemSearch)).slice(0, 12) : [];
+              const choices = availableLocations(line.item_id);
+              const stock = lineStock(line); const prior = totalsForLine(line);
+              return <div key={line.key} className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
+                <div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-green-100 text-xs font-bold text-green-800">{index + 1}</span><h3 className="text-sm font-semibold text-gray-800">Detail Pengeluaran</h3></div><button type="button" onClick={() => removeLine(line.key)} disabled={saving} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={14} /> Hapus</button></div>
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-gray-600">Cari Brand / Size / GSM / No. Material *</label><div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(e) => patchLine(line.key, { itemSearch: e.target.value, item_id: "", location_id: "" })} placeholder={selected ? `${selected.brand} – ${selected.size}` : "Ketik nama brand atau kode material..."} disabled={saving} className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" /></div>
+                    {line.itemSearch.trim() && <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((item) => <button type="button" key={item.id} onClick={() => selectItem(line, item)} className="flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50"><span className="text-sm font-semibold text-gray-800">{item.brand} – {item.size}{item.size_code ? ` (${item.size_code})` : ""}</span><span className="text-xs text-gray-500">GSM {item.gsm ?? "-"} · {item.ream_per_box ?? "-"} Ream/Box · Material {item.no_material || "-"} · SC {item.no_sc || "-"}</span></button>) : <p className="p-3 text-sm text-gray-500">Item tidak ditemukan.</p>}</div>}
+                    {selected && <div className="mt-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2"><p className="text-sm font-semibold text-green-900">{selected.brand} – {selected.size}{selected.size_code ? ` (${selected.size_code})` : ""}</p><p className="mt-0.5 text-xs text-green-800">GSM {selected.gsm ?? "-"} · {selected.ream_per_box ?? "-"} Ream/Box · Material {selected.no_material || "-"} · SC {selected.no_sc || "-"}</p></div>}
+                  </div>
+                  <label className="block text-xs font-semibold text-gray-600">Lokasi Sumber *<select value={line.location_id} onChange={(e) => patchLine(line.key, { location_id: e.target.value })} disabled={!line.item_id || saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927] disabled:bg-gray-100"><option value="">{line.item_id ? "Pilih lokasi yang memiliki stok" : "Pilih item terlebih dahulu"}</option>{choices.map((loc) => { const b = balanceMap.get(`${line.item_id}:${loc.id}`) || { bottom: 0, top: 0 }; const hasStock = b.bottom > 0 || b.top > 0; return <option key={loc.id} value={String(loc.id)} disabled={!hasStock}>{loc.code} – {loc.description} (B: {fmt(b.bottom)} / T: {fmt(b.top)}){!hasStock ? " · Stok kosong" : ""}</option>; })}</select><span className="mt-1 block text-[11px] font-normal text-gray-500">PENERIMAAN ditampilkan sebagai Area Sirkulasi; pilihan tetap mengikuti validasi saldo backend.</span></label>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="block text-xs font-semibold text-gray-600">Tujuan *<select value={line.destination} onChange={(e) => patchLine(line.key, { destination: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]">{DESTINATIONS.map((d) => <option key={d}>{d}</option>)}</select></label>
+                  <label className="block text-xs font-semibold text-gray-600">BOTTOM *<input type="number" min="0" step="1" value={line.bottom_qty} onChange={(e) => patchLine(line.key, { bottom_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                  <label className="block text-xs font-semibold text-gray-600">TOP *<input type="number" min="0" step="1" value={line.top_qty} onChange={(e) => patchLine(line.key, { top_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                  <label className="block text-xs font-semibold text-gray-600">Catatan Detail<input value={line.notes} onChange={(e) => patchLine(line.key, { notes: e.target.value })} disabled={saving} placeholder="Opsional" className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                </div>
+                {line.item_id && line.location_id && <p className="mt-2 text-xs text-gray-500">Saldo lokasi: Bottom <b>{fmt(stock.bottom)}</b> · Top <b>{fmt(stock.top)}</b>{(prior.bottom || prior.top) ? ` · Sudah dialokasikan di baris lain: Bottom ${fmt(prior.bottom)}, Top ${fmt(prior.top)}` : ""}</p>}
+              </div>;
+            })}
+          </div>
+          <button type="button" onClick={addLine} disabled={saving} className="inline-flex items-center gap-2 rounded-lg border border-dashed border-green-400 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-50"><Plus size={17} /> Tambah Detail</button>
+          {editing && <label className="block text-sm font-medium text-gray-700">Alasan Koreksi *<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Jelaskan alasan perubahan transaksi..." className="mt-1.5 w-full rounded-lg border border-amber-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500" /></label>}
+          <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
+        </form>
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="border-b border-gray-100 px-5 py-4"><h2 className="font-semibold text-gray-800">Riwayat Stock Out</h2><p className="mt-1 text-xs text-gray-500">Menampilkan transaksi terbaru, termasuk transaksi void dan detail itemnya.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} placeholder="Cari nomor transaksi, brand, lokasi, tujuan..." className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" /></div><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"><option value="all">Semua Status</option><option value="posted">Posted</option><option value="void">Void</option></select></div></div>
+        {loading ? <div className="p-10 text-center text-sm text-gray-500">Memuat riwayat Stock Out...</div> : filteredTransactions.length === 0 ? <div className="p-10 text-center"><Package className="mx-auto text-gray-300" size={32} /><p className="mt-2 text-sm font-medium text-gray-600">Belum ada transaksi Stock Out.</p></div> : <div className="space-y-3 p-4">{filteredTransactions.map((tx) => {
+          const rows = detailMap.get(String(tx.id)) || [];
+          const displayRows = rows.length ? rows : (tx.item_id ? [{ item_id: tx.item_id, location_id: tx.location_id, destination: tx.destination, bottom_qty: tx.bottom_qty, top_qty: tx.top_qty, notes: "" }] : []);
+          return <div key={tx.id} className="overflow-hidden rounded-lg border border-gray-200"><div className="flex flex-col gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-800">{tx.transaction_no}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tx.status === "posted" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"}`}>{tx.status === "posted" ? "POSTED" : "VOID"}</span></div><p className="mt-1 text-xs text-gray-500">{fmtDate(tx.transaction_date)} · {tx.shift} · Dicatat {fmtDateTime(tx.created_at)}</p></div><div className="flex items-center gap-2">{tx.reference && <span className="text-xs text-gray-500">Ref: {tx.reference}</span>}{tx.status === "posted" && <><button type="button" onClick={() => startEdit(tx)} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"><Pencil size={13} /> Koreksi</button><button type="button" onClick={() => { setVoidTarget(tx); setVoidReason(""); }} className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"><Ban size={13} /> Void</button></>}</div></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-xs"><thead className="bg-white text-[10px] uppercase text-gray-500"><tr><th className="px-4 py-2">Brand / Size</th><th className="px-4 py-2">Lokasi Asal</th><th className="px-4 py-2">Tujuan</th><th className="px-4 py-2 text-right">BOTTOM</th><th className="px-4 py-2 text-right">TOP</th><th className="px-4 py-2">Catatan</th></tr></thead><tbody className="divide-y divide-gray-100">{displayRows.map((d, i) => { const it = itemMap.get(String(d.item_id)); const loc = locationMap.get(String(d.location_id)); return <tr key={`${tx.id}-${i}`}><td className="px-4 py-2.5"><p className="font-semibold text-gray-800">{it ? `${it.brand} – ${it.size}` : `Item #${d.item_id}`}</p><p className="text-[10px] text-gray-500">{it ? `GSM ${it.gsm ?? "-"} · ${it.size_code || "-"} · ${it.no_material || "-"}` : ""}</p></td><td className="px-4 py-2.5">{loc ? `${loc.code} – ${loc.description}` : `Lokasi #${d.location_id}`}</td><td className="px-4 py-2.5">{d.destination || "-"}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.bottom_qty)}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.top_qty)}</td><td className="px-4 py-2.5">{d.notes || "-"}</td></tr>; })}</tbody></table></div>
+            {tx.notes && <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500">Catatan transaksi: {tx.notes}</p>}{tx.status === "void" && <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">Alasan void: {tx.void_reason || "-"}</p>}
+          </div>;
+        })}</div>}
+      </section>
+
+      {voidTarget && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"><div className="flex items-center justify-between"><h3 className="font-semibold text-gray-800">Batalkan Stock Out</h3><button type="button" onClick={() => setVoidTarget(null)} className="rounded p-1 text-gray-500 hover:bg-gray-100"><X size={18} /></button></div><p className="mt-2 text-sm text-gray-600">Transaksi <b>{voidTarget.transaction_no}</b> akan dibatalkan dan seluruh stok pada detail transaksi dikembalikan ke lokasi asal.</p><label className="mt-4 block text-sm font-medium text-gray-700">Alasan Pembatalan *<textarea rows={3} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-red-400" placeholder="Tuliskan alasan pembatalan..." /></label><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setVoidTarget(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm">Kembali</button><button type="button" onClick={handleVoid} disabled={saving} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{saving ? "Memproses..." : "Ya, Batalkan"}</button></div></div></div>}
+    </div>
+  );
+}
