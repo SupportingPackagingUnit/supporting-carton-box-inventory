@@ -1,6 +1,9 @@
 const normalizeSearchValue = (value) => String(value ?? "")
   .normalize("NFKC")
   .toLocaleLowerCase("id-ID")
+  .normalize("NFD")
+  .replace(/\p{M}/gu, "")
+  .replace(/[^\p{L}\p{N}]+/gu, " ")
   .replace(/\s+/g, " ")
   .trim();
 

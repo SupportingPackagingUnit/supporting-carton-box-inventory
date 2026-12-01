@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { localDateString, shiftFromDate } from "../lib/shift";
 
@@ -254,8 +255,8 @@ export default function Transactions() {
           return [item?.brand, item?.size, item?.size_code, item?.no_material, item?.no_sc,
             location?.code, location?.description, detail.destination, detail.notes];
         }),
-      ].filter(Boolean).join(" ").toLowerCase();
-      return searchable.includes(keyword);
+      ];
+      return matchesSearch(searchable, keyword);
     });
   }, [transactions, search, typeFilter, statusFilter, shiftFilter, dateFrom, dateTo, itemMap, locationMap, userMap]);
 

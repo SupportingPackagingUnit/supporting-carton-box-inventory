@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUpFromLine, Search, RefreshCw, Plus, Trash2, Save, Pencil,
   Ban, X, Package, AlertCircle, CheckCircle2,
@@ -213,11 +214,11 @@ export default function StockOut() {
     if (statusFilter !== "all" && tx.status !== statusFilter) return false;
     const rows = detailMap.get(String(tx.id)) || [];
     const legacyItem = itemMap.get(String(tx.item_id));
-    const text = [tx.transaction_no, tx.reference, tx.notes, tx.shift, tx.transaction_date,
+    const searchable = [tx.transaction_no, tx.reference, tx.notes, tx.shift, tx.transaction_date,
       ...rows.flatMap((d) => { const it = itemMap.get(String(d.item_id)); const loc = locationMap.get(String(d.location_id)); return [it?.brand, it?.size, it?.size_code, it?.no_material, loc?.code, d.destination]; }),
       legacyItem?.brand, legacyItem?.size, locationMap.get(String(tx.location_id))?.code,
-    ].filter(Boolean).join(" ").toLowerCase();
-    return !historySearch.trim() || text.includes(historySearch.trim().toLowerCase());
+    ];
+    return matchesSearch(searchable, historySearch);
   }), [transactions, detailMap, itemMap, locationMap, statusFilter, historySearch]);
 
   const postedCount = transactions.filter((x) => x.status === "posted").length;
@@ -243,7 +244,7 @@ export default function StockOut() {
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Transaksi Void</p><p className="mt-1 text-2xl font-bold text-red-600">{fmt(voidCount)}</p></div>
       </div>
 
-      {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-out-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(true); }}>
+      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-out-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(true); }}>
       <section className="max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4"><div><h2 id="stock-out-dialog-title" className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Catat jumlah yang benar-benar dipakai. Untuk stok yang masih berada di mesin, catat melalui Pergerakan Stok.</p></div>
           <button type="button" onClick={() => resetForm(true)} className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label="Tutup form Stock Out" title="Tutup"><X size={20} /></button>
@@ -288,7 +289,7 @@ export default function StockOut() {
           {editing && <label className="block text-sm font-medium text-gray-700">Alasan Koreksi *<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Jelaskan alasan perubahan transaksi..." className="mt-1.5 w-full rounded-lg border border-amber-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500" /></label>}
           <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
         </form>
-      </section></div>}
+      </section></div>, document.body)}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-5 py-4"><h2 className="font-semibold text-gray-800">Riwayat Stock Out</h2><p className="mt-1 text-xs text-gray-500">Menampilkan transaksi terbaru, termasuk transaksi void dan detail itemnya.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} placeholder="Cari nomor transaksi, brand, lokasi, tujuan..." className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" /></div><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"><option value="all">Semua Status</option><option value="posted">Posted</option><option value="void">Void</option></select></div></div>

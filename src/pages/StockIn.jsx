@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDownToLine,
   Search,
@@ -462,7 +463,7 @@ export default function StockIn() {
         </div>
       </div>
 
-      {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
+      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
       <section className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
           <div>
@@ -699,7 +700,7 @@ export default function StockIn() {
             </button>
           </div>
         </form>
-      </section></div>}
+      </section></div>, document.body)}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-5 py-4">

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
+import { matchesSearch } from "../lib/search";
 import {
   ClipboardList,
   MapPin,
@@ -481,15 +482,17 @@ export default function StockTake() {
   ]);
 
   const filteredItems = useMemo(() => {
-    const query = normalize(itemSearch);
-    if (!query) return items.slice(0, 30);
+    if (!itemSearch.trim()) return items.slice(0, 30);
 
     return items
-      .filter((item) =>
-        normalize(
-          `${item.brand} ${item.size} ${item.size_code} ${item.gsm}`
-        ).includes(query)
-      )
+      .filter((item) => matchesSearch([
+        item.brand,
+        item.size,
+        item.size_code,
+        item.gsm,
+        item.no_material,
+        item.no_sc,
+      ], itemSearch))
       .slice(0, 50);
   }, [items, itemSearch]);
 

@@ -252,10 +252,10 @@ export default function StockMovements() {
   const visibleHistory = movements.filter((movement) => {
     const source = locationMap.get(String(movement.source_location_id));
     const destination = locationMap.get(String(movement.destination_location_id));
-    const query = historySearch.trim().toLowerCase();
-    if (!query) return true;
-    return [movement.movement_no, source?.code, destination?.code, movement.notes]
-      .filter(Boolean).join(" ").toLowerCase().includes(query);
+    return matchesSearch(
+      [movement.movement_no, source?.code, destination?.code, movement.notes],
+      historySearch,
+    );
   });
 
   return (
