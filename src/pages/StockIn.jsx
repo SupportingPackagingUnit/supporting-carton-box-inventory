@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
@@ -170,37 +171,26 @@ export default function StockIn() {
   ), [transactionUsers]);
 
   const filteredItems = useMemo(() => {
-    const keyword = searchItem.trim().toLowerCase();
-
-    if (!keyword) return items.slice(0, 30);
+    if (!searchItem.trim()) return items.slice(0, 30);
 
     return items
-      .filter((item) => {
-        const searchable = [
-          item.brand,
-          item.size,
-          item.size_code,
-          item.no_material,
-          item.no_sc,
-          item.gsm,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-
-        return searchable.includes(keyword);
-      })
+      .filter((item) => matchesSearch([
+        item.brand,
+        item.size,
+        item.size_code,
+        item.no_material,
+        item.no_sc,
+        item.gsm,
+      ], searchItem))
       .slice(0, 50);
   }, [items, searchItem]);
 
   const filteredTransactions = useMemo(() => {
-    const keyword = searchHistory.trim().toLowerCase();
-
     return transactions.filter((transaction) => {
       const item = itemMap.get(String(transaction.item_id));
       const location = locationMap.get(String(transaction.location_id));
 
-      const searchable = [
+      const matchesSearchQuery = matchesSearch([
         transaction.transaction_no,
         location?.code,
         location?.description,
@@ -212,16 +202,11 @@ export default function StockIn() {
         item?.size_code,
         item?.no_material,
         item?.no_sc,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      const matchesSearch = !keyword || searchable.includes(keyword);
+      ], searchHistory);
       const matchesStatus =
         statusFilter === "all" || transaction.status === statusFilter;
 
-      return matchesSearch && matchesStatus;
+      return matchesSearchQuery && matchesStatus;
     });
   }, [transactions, itemMap, locationMap, searchHistory, statusFilter]);
 

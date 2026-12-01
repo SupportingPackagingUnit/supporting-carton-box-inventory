@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
@@ -350,8 +351,8 @@ export default function StockMovements() {
 
           <div className="space-y-3">
             {lines.map((line, index) => {
-              const term = line.itemSearch.trim().toLowerCase();
-              const suggestions = term ? items.filter((item) => [item.brand, item.size, item.size_code, item.no_material].filter(Boolean).join(" ").toLowerCase().includes(term)).slice(0, 8) : [];
+              const term = line.itemSearch.trim();
+              const suggestions = term ? items.filter((item) => matchesSearch([item.brand, item.size, item.size_code, item.no_material], term)).slice(0, 8) : [];
               const item = itemMap.get(String(line.item_id));
               const available = balanceMap.get(`${line.item_id}:${sourceLocationId}`) || { bottom: 0, top: 0 };
               return <div key={line.key} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50/60 p-3 sm:grid-cols-6">

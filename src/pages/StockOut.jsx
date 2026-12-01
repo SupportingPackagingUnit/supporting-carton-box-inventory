@@ -4,6 +4,7 @@ import {
   Ban, X, Package, AlertCircle, CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
 import { localDateString, shiftFromDate } from "../lib/shift";
@@ -103,10 +104,8 @@ export default function StockOut() {
     setShowForm(false);
   }
   function itemMatches(item, keyword) {
-    const q = keyword.trim().toLowerCase();
-    if (!q) return false;
-    return [item.brand, item.size, item.size_code, item.no_material, item.no_sc, item.gsm]
-      .filter(Boolean).join(" ").toLowerCase().includes(q);
+    if (!keyword.trim()) return false;
+    return matchesSearch([item.brand, item.size, item.size_code, item.no_material, item.no_sc, item.gsm], keyword);
   }
   function availableLocations(itemId) {
     if (!itemId) return [];

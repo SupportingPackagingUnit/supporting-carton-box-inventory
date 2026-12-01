@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 
 const initialForm = {
   brand: "",
@@ -63,10 +64,8 @@ export default function MasterItems() {
   }, [loadData]);
 
   const filteredItems = useMemo(() => {
-    const keyword = normalize(search);
-    if (!keyword) return items;
-    return items.filter((item) => [item.brand, item.size, item.size_code, item.no_material, item.no_sc, item.gsm, item.ream_per_box]
-      .some((value) => normalize(value).includes(keyword)));
+    if (!search.trim()) return items;
+    return items.filter((item) => matchesSearch([item.brand, item.size, item.size_code, item.no_material, item.no_sc, item.gsm, item.ream_per_box], search));
   }, [items, search]);
 
   function updateForm(field, value) {

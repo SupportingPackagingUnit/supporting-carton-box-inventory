@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 
@@ -379,26 +380,16 @@ export default function Inventory() {
 
   // Search dan filter dashboard.
   const filteredItems = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-
     return items.filter((item) => {
-      const matchesSearch =
-        !keyword ||
-        [
-          item.brand,
-          item.size,
-          item.gsm,
-          item.ream_per_box,
-          item.no_material,
-          item.no_sc,
-          item.size_code,
-        ]
-          .filter(
-            (value) => value !== null && value !== undefined
-          )
-          .some((value) =>
-            String(value).toLowerCase().includes(keyword)
-          );
+      const matchesSearchQuery = matchesSearch([
+        item.brand,
+        item.size,
+        item.gsm,
+        item.ream_per_box,
+        item.no_material,
+        item.no_sc,
+        item.size_code,
+      ], search);
 
       const matchesBrand =
         !brandFilter || item.brand === brandFilter;
@@ -424,7 +415,7 @@ export default function Inventory() {
       }
 
       return (
-        matchesSearch &&
+        matchesSearchQuery &&
         matchesBrand &&
         matchesSize &&
         matchesGsm &&
