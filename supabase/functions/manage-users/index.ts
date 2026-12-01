@@ -11,6 +11,7 @@ const corsHeaders = {
 const allowedRoles = [
   "supporting_admin",
   "supporting_operator",
+  "forklift_operator",
 ];
 
 function response(data: unknown, status = 200) {
@@ -78,30 +79,26 @@ Deno.serve(async (req) => {
         .select("id, role, is_active")
         .eq("id", currentUserId)
         .single();
-    console.log("AUTH USER ID:", currentUserId);
-    console.log("PROFILE DATA:", currentProfile);
-    console.log("PROFILE ERROR:", profileError);
-    console.log("MANAGE_USERS_AUTH_CHECK", {
-  currentUserId,
-  profileId: currentProfile?.id ?? null,
-  role: currentProfile?.role ?? null,
-  isActive: currentProfile?.is_active ?? null,
-  profileError: profileError?.message ?? null,
-});
-
     if (
       profileError ||
       !currentProfile ||
-      currentProfile.role !== "super_admin" ||
+      !["super_admin", "supporting_admin"].includes(currentProfile.role) ||
       !currentProfile.is_active
     ) {
       return response({
-        error: "Hanya superadmin yang boleh mengelola pengguna",
+        error: "Hanya admin aktif yang boleh mengakses User Management",
       }, 403);
     }
 
     const body = await req.json();
     const { action } = body;
+    const isSuperAdmin = currentProfile.role === "super_admin";
+
+    if (!isSuperAdmin && !["list", "create"].includes(action)) {
+      return response({
+        error: "Supporting Admin hanya dapat melihat daftar dan menambahkan pengguna",
+      }, 403);
+    }
 
     // DAFTAR PENGGUNA
     if (action === "list") {

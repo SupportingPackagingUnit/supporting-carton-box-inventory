@@ -23,6 +23,10 @@ const roleOptions = [
     value: "supporting_operator",
     label: "Supporting Operator",
   },
+  {
+    value: "forklift_operator",
+    label: "Operator Forklift",
+  },
 ];
 
 const initialForm = {
@@ -78,11 +82,15 @@ function getRoleStyle(role) {
     return "bg-blue-100 text-blue-700";
   }
 
+  if (role === "forklift_operator") {
+    return "bg-amber-100 text-amber-800";
+  }
+
   return "bg-gray-100 text-gray-700";
 }
 
 export default function UserManagement() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -429,7 +437,7 @@ export default function UserManagement() {
                   <th className="px-5 py-4">Role</th>
                   <th className="px-5 py-4">Status</th>
                   <th className="px-5 py-4">Tanggal Dibuat</th>
-                  <th className="px-5 py-4 text-right">Aksi</th>
+          {isSuperAdmin && <th className="px-5 py-4 text-right">Aksi</th>}
                 </tr>
               </thead>
 
@@ -483,7 +491,7 @@ export default function UserManagement() {
                           : "-"}
                       </td>
 
-                      <td className="px-5 py-4">
+                      {isSuperAdmin && <td className="px-5 py-4">
                         {isProtectedRole || isCurrentUser ? (
                           <p className="text-right text-xs text-gray-400">
                             Dilindungi
@@ -526,7 +534,7 @@ export default function UserManagement() {
                             </button>
                           </div>
                         )}
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}

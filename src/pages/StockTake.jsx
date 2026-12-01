@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { sortLocations } from "../lib/locations";
 import {
   ClipboardList,
   MapPin,
@@ -149,7 +150,7 @@ export default function StockTake() {
 
       setSessions(sessionResult.data || []);
       setTasks(taskResult.data || []);
-      setLocations(locationResult.data || []);
+      setLocations(sortLocations(locationResult.data || []));
       setItems(itemResult.data || []);
 
       setSelectedSession((current) => {

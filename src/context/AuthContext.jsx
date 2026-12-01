@@ -159,6 +159,13 @@ export function AuthProvider({ children }) {
       profile?.role === "supporting_admin",
     isSuperAdmin: profile?.role === "super_admin",
     isSupervisor: profile?.role === "supervisor",
+    isForkliftOperator: profile?.role === "forklift_operator",
+    isSupportingOperator: profile?.role === "supporting_operator",
+    canManageInventoryMovements:
+      profile?.role === "super_admin" ||
+      profile?.role === "supporting_admin" ||
+      profile?.role === "supporting_operator" ||
+      profile?.role === "forklift_operator",
   };
 
   return (

@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { sortLocations } from "../lib/locations";
 
 export default function MasterLocations() {
   const [locations, setLocations] = useState([]);
@@ -40,7 +41,7 @@ export default function MasterLocations() {
       setErrorMessage(error.message);
       setLocations([]);
     } else {
-      setLocations(data || []);
+      setLocations(sortLocations(data || []));
     }
 
     setLoading(false);
@@ -159,7 +160,7 @@ export default function MasterLocations() {
     await loadLocations();
   }
 
-  const filteredLocations = locations.filter((location) => {
+  const filteredLocations = sortLocations(locations).filter((location) => {
     const keyword = search.toLowerCase();
 
     return (

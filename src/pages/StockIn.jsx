@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { sortLocations } from "../lib/locations";
+import CurrentShiftHistory from "../components/CurrentShiftHistory";
 
 const initialForm = {
   item_id: "",
@@ -34,6 +36,7 @@ function formatDate(value) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Jakarta",
   });
 }
 
@@ -49,7 +52,9 @@ export default function StockIn() {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [transactionUsers, setTransactionUsers] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [showForm, setShowForm] = useState(true);
   const [selectedLocationId, setSelectedLocationId] = useState("");
   const [preferredLocationId, setPreferredLocationId] = useState("");
   const [locationsReady, setLocationsReady] = useState(false);
@@ -68,7 +73,7 @@ export default function StockIn() {
     setLoading(true);
 
     try {
-      const [itemsResult, locationsResult, transactionsResult] = await Promise.all([
+      const [itemsResult, locationsResult, transactionsResult, usersResult] = await Promise.all([
         supabase
           .from("item_catalog")
           .select(
@@ -80,23 +85,29 @@ export default function StockIn() {
 
         supabase
           .from("locations")
-          .select("id, code, description, is_active")
-          .order("id", { ascending: true }),
+          .select("id, code, description, is_active, location_type")
+          .order("code", { ascending: true }),
 
         supabase
           .from("stock_in_transactions")
           .select("*")
           .order("created_at", { ascending: false }),
+
+        supabase
+          .from("transaction_user_directory")
+          .select("id, full_name, username"),
       ]);
 
       if (itemsResult.error) throw itemsResult.error;
       if (locationsResult.error) throw locationsResult.error;
       if (transactionsResult.error) throw transactionsResult.error;
+      if (usersResult.error) throw usersResult.error;
 
       setItems(itemsResult.data || []);
-      setLocations(locationsResult.data || []);
+      setLocations(sortLocations((locationsResult.data || []).filter((location) => location.location_type !== "machine")));
       setLocationsReady(true);
       setTransactions(transactionsResult.data || []);
+      setTransactionUsers(usersResult.data || []);
     } catch (error) {
       setNotice({
         type: "error",
@@ -153,6 +164,10 @@ export default function StockIn() {
   const locationMap = useMemo(() => {
     return new Map(locations.map((location) => [String(location.id), location]));
   }, [locations]);
+
+  const transactionUserMap = useMemo(() => new Map(
+    transactionUsers.map((transactionUser) => [transactionUser.id, transactionUser]),
+  ), [transactionUsers]);
 
   const filteredItems = useMemo(() => {
     const keyword = searchItem.trim().toLowerCase();
@@ -214,11 +229,29 @@ export default function StockIn() {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function resetForm() {
+  const resetForm = useCallback(() => {
     setForm(initialForm);
     setEditingId(null);
     setSelectedLocationId(preferredLocationId);
     setSearchItem("");
+    setShowForm(false);
+  }, [preferredLocationId]);
+
+  useEffect(() => {
+    if (!showForm || saving) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") resetForm();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [showForm, saving, resetForm]);
+
+  function openCreateForm() {
+    setForm(initialForm);
+    setEditingId(null);
+    setSelectedLocationId(preferredLocationId);
+    setSearchItem("");
+    setShowForm(true);
   }
 
   function startEdit(transaction) {
@@ -238,8 +271,7 @@ export default function StockIn() {
 
     setSearchItem("");
     setNotice({ type: "", message: "" });
-
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setShowForm(true);
   }
 
   async function handleSubmit(event) {
@@ -379,25 +411,24 @@ export default function StockIn() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <ArrowDownToLine className="text-[#548C20]" size={25} />
-            <h1 className="text-2xl font-bold text-gray-800">Stock In</h1>
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]">
+            <ArrowDownToLine size={25} />
           </div>
-          <p className="mt-1 text-sm text-gray-500">
-            Pencatatan penerimaan material Supporting Carton Box.
-          </p>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800">Stock In</h1>
+            <p className="mt-1 text-sm text-gray-500">
+              Pencatatan penerimaan material Supporting Carton Box.
+            </p>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={loadData}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={openCreateForm} className="inline-flex items-center gap-2 rounded-lg bg-[#80D927] px-3 py-2.5 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F]"><PackagePlus size={17} /> Stock In</button>
+          <button type="button" onClick={loadData} disabled={loading} aria-label="Refresh Stock In" title="Refresh" className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
+        </div>
       </div>
 
       {notice.message && (
@@ -446,34 +477,31 @@ export default function StockIn() {
         </div>
       </div>
 
-      <section className="rounded-xl border border-gray-200 bg-white">
-        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+      {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
+      <section className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
+        <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-semibold text-gray-800">
-              {editingId ? "Koreksi Stock In" : "Form Penerimaan Barang"}
+            <h2 id="stock-in-dialog-title" className="font-semibold text-gray-800">
+              {editingId ? "Koreksi Stock In" : "Form Stock In"}
             </h2>
             <p className="mt-1 text-xs text-gray-500">
               {editingId
                 ? "Periksa lokasi transaksi sebelum menyimpan koreksi."
-                : "Pilih lokasi tujuan penerimaan barang."}
+                : "Isi lokasi penerimaan, item, dan jumlah barang yang diterima."}
             </p>
           </div>
 
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100"
-            >
-              <X size={16} />
-              Batal Koreksi
-            </button>
-          )}
+          <button type="button" onClick={resetForm} className="inline-flex items-center gap-1 self-start rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 sm:self-auto" aria-label="Tutup form Stock In"><X size={16} />Tutup</button>
         </div>
 
+        {notice.message && <div className={`mx-5 mt-4 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.message}</div>}
+
+        <CurrentShiftHistory type="stock_in" transactions={transactions} itemMap={itemMap} locationMap={locationMap} userMap={transactionUserMap} />
+
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-xs font-semibold text-gray-600">
               Lokasi Stock In <span className="text-red-500">*</span>
             </label>
             <select
@@ -481,7 +509,7 @@ export default function StockIn() {
               onChange={(event) => handleLocationChange(event.target.value)}
               disabled={saving || !locationsReady}
               required
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 disabled:bg-gray-100"
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 disabled:bg-gray-100"
             >
               <option value="">
                 {locationsReady ? "Pilih lokasi Stock In" : "Memuat lokasi..."}
@@ -503,19 +531,19 @@ export default function StockIn() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-xs font-semibold text-gray-600">
               Cari Brand / Size / No Material
             </label>
             <div className="relative">
               <Search
-                size={18}
+                size={16}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               />
               <input
                 value={searchItem}
                 onChange={(event) => setSearchItem(event.target.value)}
                 placeholder="Ketik nama Brand, Size, GSM, atau No Material..."
-                className="w-full rounded-lg border border-gray-300 py-3 pl-10 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
               />
             </div>
 
@@ -566,10 +594,11 @@ export default function StockIn() {
               </div>
             )}
           </div>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Jumlah Bottom
               </label>
               <input
@@ -580,13 +609,13 @@ export default function StockIn() {
                 onChange={(event) =>
                   updateForm("bottom_qty", event.target.value)
                 }
-                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
                 required
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Jumlah Top
               </label>
               <input
@@ -595,7 +624,7 @@ export default function StockIn() {
                 step="1"
                 value={form.top_qty}
                 onChange={(event) => updateForm("top_qty", event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
                 required
               />
             </div>
@@ -603,7 +632,7 @@ export default function StockIn() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Diterima Dari
               </label>
               <input
@@ -612,12 +641,12 @@ export default function StockIn() {
                   updateForm("received_from", event.target.value)
                 }
                 placeholder="Nama supplier / bagian pengirim"
-                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 No. Referensi
               </label>
               <input
@@ -626,13 +655,13 @@ export default function StockIn() {
                   updateForm("reference", event.target.value)
                 }
                 placeholder="No. surat jalan / dokumen"
-                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-xs font-semibold text-gray-600">
               Catatan
             </label>
             <textarea
@@ -640,7 +669,7 @@ export default function StockIn() {
               value={form.notes}
               onChange={(event) => updateForm("notes", event.target.value)}
               placeholder="Catatan tambahan (opsional)"
-              className="w-full rounded-lg border border-gray-300 px-3 py-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
             />
           </div>
 
@@ -685,7 +714,7 @@ export default function StockIn() {
             </button>
           </div>
         </form>
-      </section>
+      </section></div>}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-5 py-4">
@@ -732,7 +761,7 @@ export default function StockIn() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[70vh] overflow-auto">
             <table className="w-full min-w-[1180px] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
@@ -752,6 +781,7 @@ export default function StockIn() {
                 {filteredTransactions.map((transaction) => {
                   const item = itemMap.get(String(transaction.item_id));
                   const location = locationMap.get(String(transaction.location_id));
+                  const creator = transactionUserMap.get(transaction.created_by);
                   const isPosted = transaction.status === "posted";
 
                   return (
@@ -760,9 +790,10 @@ export default function StockIn() {
                         <p className="font-semibold text-gray-800">
                           {transaction.transaction_no}
                         </p>
-                        <p className="mt-1 text-xs text-gray-400">
-                          ID: {transaction.id}
+                        <p className="mt-1 text-xs text-gray-600">
+                          Transaksi dibuat oleh <span className="font-medium">{creator?.full_name || (creator?.username ? `@${creator.username}` : transaction.created_by ? `Pengguna ${String(transaction.created_by).slice(0, 8)}` : "Pengguna tidak diketahui")}</span>
                         </p>
+                        <p className="mt-0.5 text-[10px] text-gray-400">ID transaksi: {transaction.id}</p>
                       </td>
 
                       <td className="px-4 py-3">

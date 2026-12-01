@@ -4,30 +4,29 @@ import {
   Ban, X, Package, AlertCircle, CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { sortLocations } from "../lib/locations";
+import CurrentShiftHistory from "../components/CurrentShiftHistory";
+import { localDateString, shiftFromDate } from "../lib/shift";
 
 const DESTINATIONS = ["Cut Size 1", "Cut Size 2", "Cut Size 3", "Cut Size 4", "Cut Size 5", "Finishing GSP"];
 const emptyLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", location_id: "", destination: "Cut Size 1", bottom_qty: "0", top_qty: "0", notes: "", itemSearch: "" });
 const localDate = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return localDateString();
 };
-const initialShift = () => {
-  const hour = new Date().getHours();
-  if (hour >= 7 && hour < 15) return "Shift 1";
-  if (hour >= 15 && hour < 23) return "Shift 2";
-  return "";
-};
+const initialShift = () => shiftFromDate() === "Di luar shift" ? "" : shiftFromDate();
 const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
 const errMsg = (e) => e?.message || "Terjadi kesalahan. Silakan coba kembali.";
-const fmtDateTime = (v) => v ? new Date(v).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-";
+const fmtDateTime = (v) => v ? new Date(v).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }) : "-";
 const fmtDate = (v) => v ? new Date(`${v}T00:00:00`).toLocaleDateString("id-ID", { dateStyle: "medium" }) : "-";
 
 export default function StockOut() {
   const [items, setItems] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [transactionUsers, setTransactionUsers] = useState([]);
   const [balances, setBalances] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [details, setDetails] = useState([]);
+  const [showForm, setShowForm] = useState(true);
   const [transactionDate, setTransactionDate] = useState(localDate());
   const [shift, setShift] = useState(initialShift());
   const [reference, setReference] = useState("");
@@ -46,19 +45,21 @@ export default function StockOut() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [itemRes, locRes, balRes, txRes, detailRes] = await Promise.all([
+      const [itemRes, locRes, balRes, txRes, detailRes, usersRes] = await Promise.all([
         supabase.from("item_catalog").select("id, brand, size, gsm, ream_per_box, sheets_per_ream, size_code, no_material, no_sc, is_active").eq("is_active", true).order("brand").order("size"),
-        supabase.from("locations").select("id, code, description, is_active").order("code"),
+        supabase.from("locations").select("id, code, description, is_active, location_type").order("code"),
         supabase.from("inventory_balances").select("location_id, item_id, bottom_good, top_good"),
         supabase.from("stock_out_transactions").select("*").order("created_at", { ascending: false }).limit(300),
         supabase.from("stock_out_transaction_details").select("*").order("line_no"),
+        supabase.from("transaction_user_directory").select("id, username, full_name"),
       ]);
-      for (const r of [itemRes, locRes, balRes, txRes, detailRes]) if (r.error) throw r.error;
+      for (const r of [itemRes, locRes, balRes, txRes, detailRes, usersRes]) if (r.error) throw r.error;
       setItems(itemRes.data || []);
       setLocations(locRes.data || []);
       setBalances(balRes.data || []);
       setTransactions(txRes.data || []);
       setDetails(detailRes.data || []);
+      setTransactionUsers(usersRes.data || []);
     } catch (e) {
       setNotice({ type: "error", message: `Gagal memuat data: ${errMsg(e)}` });
     } finally { setLoading(false); }
@@ -66,8 +67,18 @@ export default function StockOut() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  useEffect(() => {
+    if (!showForm || saving) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") resetForm(true);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [showForm, saving]);
+
   const itemMap = useMemo(() => new Map(items.map((x) => [String(x.id), x])), [items]);
   const locationMap = useMemo(() => new Map(locations.map((x) => [String(x.id), x])), [locations]);
+  const transactionUserMap = useMemo(() => new Map(transactionUsers.map((x) => [x.id, x])), [transactionUsers]);
   const balanceMap = useMemo(() => {
     const map = new Map();
     for (const b of balances) map.set(`${b.item_id}:${b.location_id}`, { bottom: Number(b.bottom_good || 0), top: Number(b.top_good || 0) });
@@ -89,6 +100,7 @@ export default function StockOut() {
   function resetForm(keepDateShift = true) {
     setLines([emptyLine()]); setReference(""); setHeaderNotes(""); setEditing(null); setReason("");
     if (!keepDateShift) { setTransactionDate(localDate()); setShift(initialShift()); }
+    setShowForm(false);
   }
   function itemMatches(item, keyword) {
     const q = keyword.trim().toLowerCase();
@@ -98,16 +110,12 @@ export default function StockOut() {
   }
   function availableLocations(itemId) {
     if (!itemId) return [];
-    return locations.filter((loc) => {
-      if (!loc.is_active) return false;
+    return sortLocations(locations.filter((loc) => {
+      if (!loc.is_active || loc.location_type === "machine") return false;
       if (String(loc.id) === String(circulation?.id)) return true;
       const b = balanceMap.get(`${itemId}:${loc.id}`);
       return b && (b.bottom > 0 || b.top > 0);
-    }).sort((a, b) => {
-      if (a.code === "PENERIMAAN") return -1;
-      if (b.code === "PENERIMAAN") return 1;
-      return a.code.localeCompare(b.code, "id", { numeric: true });
-    });
+    }));
   }
   function lineStock(line) {
     if (!line.item_id || !line.location_id) return { bottom: 0, top: 0 };
@@ -188,7 +196,7 @@ export default function StockOut() {
     if (!editRows.length && tx.item_id) editRows = [{ ...emptyLine(), item_id: String(tx.item_id), location_id: String(tx.location_id || ""), destination: tx.destination || DESTINATIONS[0], bottom_qty: String(tx.bottom_qty || 0), top_qty: String(tx.top_qty || 0), notes: "" }];
     setEditing(tx); setTransactionDate(tx.transaction_date || localDate()); setShift(tx.shift || "");
     setReference(tx.reference || ""); setHeaderNotes(tx.notes || ""); setLines(editRows.length ? editRows : [emptyLine()]); setReason("");
-    setNotice({ type: "", message: "" }); window.scrollTo({ top: 0, behavior: "smooth" });
+    setNotice({ type: "", message: "" }); setShowForm(true);
   }
   async function handleVoid() {
     if (!voidTarget) return;
@@ -221,9 +229,9 @@ export default function StockOut() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]"><ArrowUpFromLine size={25} /></div>
-          <div><h1 className="text-2xl font-bold text-gray-800">Stock Out</h1><p className="mt-1 text-sm text-gray-500">Pengeluaran material ke area produksi.</p></div>
+          <div><h1 className="text-2xl font-bold text-gray-800">Stock Out</h1><p className="mt-1 text-sm text-gray-500">Catat pemakaian aktual; gunakan Pergerakan Stok untuk kirim ke mesin dan pengembalian sisa.</p></div>
         </div>
-        <button type="button" onClick={loadData} disabled={loading} className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh</button>
+        <div className="flex items-center gap-2"><button type="button" onClick={() => { resetForm(true); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#80D927] px-3 py-2.5 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F]"><Plus size={17} /> Stock Out</button><button type="button" onClick={loadData} disabled={loading} aria-label="Refresh Stock Out" title="Refresh" className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button></div>
       </div>
 
       {notice.message && <div className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>
@@ -236,10 +244,13 @@ export default function StockOut() {
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Transaksi Void</p><p className="mt-1 text-2xl font-bold text-red-600">{fmt(voidCount)}</p></div>
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Satu transaksi dapat berisi banyak item, lokasi sumber, dan tujuan.</p></div>
-          {editing && <button type="button" onClick={() => resetForm(true)} className="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100"><X size={16} /> Batal Koreksi</button>}
+      {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-out-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(true); }}>
+      <section className="max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
+        <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 id="stock-out-dialog-title" className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Catat jumlah yang benar-benar dipakai. Untuk stok yang masih berada di mesin, catat melalui Pergerakan Stok.</p></div>
+          <button type="button" onClick={() => resetForm(true)} className="inline-flex items-center gap-1 self-start rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 sm:self-auto"><X size={16} /> Tutup</button>
         </div>
+        {notice.message && <div className={`mx-5 mt-4 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.message}</div>}
+        <CurrentShiftHistory type="stock_out" transactions={transactions} details={details} itemMap={itemMap} locationMap={locationMap} userMap={transactionUserMap} />
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block text-sm font-medium text-gray-700">Tanggal Transaksi *<input type="date" value={transactionDate} onChange={(e) => setTransactionDate(e.target.value)} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
@@ -278,15 +289,16 @@ export default function StockOut() {
           {editing && <label className="block text-sm font-medium text-gray-700">Alasan Koreksi *<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Jelaskan alasan perubahan transaksi..." className="mt-1.5 w-full rounded-lg border border-amber-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500" /></label>}
           <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
         </form>
-      </section>
+      </section></div>}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-5 py-4"><h2 className="font-semibold text-gray-800">Riwayat Stock Out</h2><p className="mt-1 text-xs text-gray-500">Menampilkan transaksi terbaru, termasuk transaksi void dan detail itemnya.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} placeholder="Cari nomor transaksi, brand, lokasi, tujuan..." className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" /></div><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"><option value="all">Semua Status</option><option value="posted">Posted</option><option value="void">Void</option></select></div></div>
         {loading ? <div className="p-10 text-center text-sm text-gray-500">Memuat riwayat Stock Out...</div> : filteredTransactions.length === 0 ? <div className="p-10 text-center"><Package className="mx-auto text-gray-300" size={32} /><p className="mt-2 text-sm font-medium text-gray-600">Belum ada transaksi Stock Out.</p></div> : <div className="space-y-3 p-4">{filteredTransactions.map((tx) => {
           const rows = detailMap.get(String(tx.id)) || [];
+          const creator = transactionUserMap.get(tx.created_by);
           const displayRows = rows.length ? rows : (tx.item_id ? [{ item_id: tx.item_id, location_id: tx.location_id, destination: tx.destination, bottom_qty: tx.bottom_qty, top_qty: tx.top_qty, notes: "" }] : []);
-          return <div key={tx.id} className="overflow-hidden rounded-lg border border-gray-200"><div className="flex flex-col gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-800">{tx.transaction_no}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tx.status === "posted" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"}`}>{tx.status === "posted" ? "POSTED" : "VOID"}</span></div><p className="mt-1 text-xs text-gray-500">{fmtDate(tx.transaction_date)} · {tx.shift} · Dicatat {fmtDateTime(tx.created_at)}</p></div><div className="flex items-center gap-2">{tx.reference && <span className="text-xs text-gray-500">Ref: {tx.reference}</span>}{tx.status === "posted" && <><button type="button" onClick={() => startEdit(tx)} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"><Pencil size={13} /> Koreksi</button><button type="button" onClick={() => { setVoidTarget(tx); setVoidReason(""); }} className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"><Ban size={13} /> Void</button></>}</div></div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-xs"><thead className="bg-white text-[10px] uppercase text-gray-500"><tr><th className="px-4 py-2">Brand / Size</th><th className="px-4 py-2">Lokasi Asal</th><th className="px-4 py-2">Tujuan</th><th className="px-4 py-2 text-right">BOTTOM</th><th className="px-4 py-2 text-right">TOP</th><th className="px-4 py-2">Catatan</th></tr></thead><tbody className="divide-y divide-gray-100">{displayRows.map((d, i) => { const it = itemMap.get(String(d.item_id)); const loc = locationMap.get(String(d.location_id)); return <tr key={`${tx.id}-${i}`}><td className="px-4 py-2.5"><p className="font-semibold text-gray-800">{it ? `${it.brand} – ${it.size}` : `Item #${d.item_id}`}</p><p className="text-[10px] text-gray-500">{it ? `GSM ${it.gsm ?? "-"} · ${it.size_code || "-"} · ${it.no_material || "-"}` : ""}</p></td><td className="px-4 py-2.5">{loc ? `${loc.code} – ${loc.description}` : `Lokasi #${d.location_id}`}</td><td className="px-4 py-2.5">{d.destination || "-"}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.bottom_qty)}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.top_qty)}</td><td className="px-4 py-2.5">{d.notes || "-"}</td></tr>; })}</tbody></table></div>
+          return <div key={tx.id} className="overflow-hidden rounded-lg border border-gray-200"><div className="flex flex-col gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-800">{tx.transaction_no}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tx.status === "posted" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"}`}>{tx.status === "posted" ? "POSTED" : "VOID"}</span></div><p className="mt-1 text-xs text-gray-700">Transaksi dibuat oleh <span className="font-medium">{creator?.full_name || (creator?.username ? `@${creator.username}` : tx.created_by ? `Pengguna ${String(tx.created_by).slice(0, 8)}` : "Pengguna tidak diketahui")}</span></p><p className="mt-0.5 text-xs text-gray-500">{fmtDate(tx.transaction_date)} · {tx.shift} · Dicatat {fmtDateTime(tx.created_at)}</p></div><div className="flex items-center gap-2">{tx.reference && <span className="text-xs text-gray-500">Ref: {tx.reference}</span>}{tx.status === "posted" && <><button type="button" onClick={() => startEdit(tx)} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"><Pencil size={13} /> Koreksi</button><button type="button" onClick={() => { setVoidTarget(tx); setVoidReason(""); }} className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"><Ban size={13} /> Void</button></>}</div></div>
+            <div className="max-h-[55vh] overflow-auto"><table className="w-full min-w-[850px] text-left text-xs"><thead className="bg-white text-[10px] uppercase text-gray-500"><tr><th className="px-4 py-2">Brand / Size</th><th className="px-4 py-2">Lokasi Asal</th><th className="px-4 py-2">Tujuan</th><th className="px-4 py-2 text-right">BOTTOM</th><th className="px-4 py-2 text-right">TOP</th><th className="px-4 py-2">Catatan</th></tr></thead><tbody className="divide-y divide-gray-100">{displayRows.map((d, i) => { const it = itemMap.get(String(d.item_id)); const loc = locationMap.get(String(d.location_id)); return <tr key={`${tx.id}-${i}`}><td className="px-4 py-2.5"><p className="font-semibold text-gray-800">{it ? `${it.brand} – ${it.size}` : `Item #${d.item_id}`}</p><p className="text-[10px] text-gray-500">{it ? `GSM ${it.gsm ?? "-"} · ${it.size_code || "-"} · ${it.no_material || "-"}` : ""}</p></td><td className="px-4 py-2.5">{loc ? `${loc.code} – ${loc.description}` : `Lokasi #${d.location_id}`}</td><td className="px-4 py-2.5">{d.destination || "-"}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.bottom_qty)}</td><td className="px-4 py-2.5 text-right tabular-nums">{fmt(d.top_qty)}</td><td className="px-4 py-2.5">{d.notes || "-"}</td></tr>; })}</tbody></table></div>
             {tx.notes && <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500">Catatan transaksi: {tx.notes}</p>}{tx.status === "void" && <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">Alasan void: {tx.void_reason || "-"}</p>}
           </div>;
         })}</div>}

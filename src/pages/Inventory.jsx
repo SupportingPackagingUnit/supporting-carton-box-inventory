@@ -5,10 +5,11 @@ import {
   PackageCheck,
   Layers3,
   Scale,
+  PackagePlus,
+  PackageMinus,
   Search,
   RefreshCw,
   AlertCircle,
-  Weight,
   Filter,
   X,
   MapPin,
@@ -23,25 +24,18 @@ import {
   Info,
   CheckCircle2,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { sortLocations } from "../lib/locations";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
-const weightFormat = new Intl.NumberFormat("id-ID", {
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
-
 const STORAGE_BUCKET = "item-designs";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function formatNumber(value) {
   return numberFormat.format(Number(value) || 0);
-}
-
-function formatWeight(value) {
-  return weightFormat.format(Number(value) || 0);
 }
 
 function getImageUrl(path) {
@@ -93,8 +87,10 @@ function EmptyImage({ small = false }) {
 }
 
 export default function Inventory() {
+  const navigate = useNavigate();
   const {
     isSuperAdmin,
+    isForkliftOperator,
     session,
     loading: authLoading,
   } = useAuth();
@@ -142,35 +138,16 @@ export default function Inventory() {
         );
       }
 
-      // 1. Lokasi yang sudah memiliki Opening Stock Take terverifikasi.
-      const { data: openedLocations, error: locationError } =
-        await supabase
-          .from("location_opening_balances")
-          .select("location_id");
+      // Saldo transaksi bisa ada di lokasi tanpa opening stocktake, misalnya PENERIMAAN.
+      // Inventory tetap memuat semua lokasi aktif agar saldo Stock In langsung terlihat.
+      const { data: locationRows, error: locationError } = await supabase
+        .from("locations")
+        .select("id, code, description, location_type, is_active");
 
       if (locationError) throw locationError;
 
-      const locationIds = [
-        ...new Set(
-          (openedLocations || []).map((row) => row.location_id)
-        ),
-      ];
-
-      // 2. Master lokasi resmi.
-      let locationMaster = [];
-
-      if (locationIds.length > 0) {
-        const { data, error: masterLocationError } =
-          await supabase
-            .from("locations")
-            .select("id, code, description")
-            .in("id", locationIds)
-            .order("code", { ascending: true });
-
-        if (masterLocationError) throw masterLocationError;
-
-        locationMaster = data || [];
-      }
+      const locationMaster = sortLocations(locationRows || []);
+      const locationIds = locationMaster.map((location) => location.id);
 
       setLocations(locationMaster);
 
@@ -276,27 +253,9 @@ export default function Inventory() {
         balanceMap.set(key, current);
       }
 
-      // 8. Gabungkan item, lokasi, saldo, foto, dan Weight.
+      // 8. Gabungkan item, lokasi, saldo, dan foto.
       const result = catalogItems.map((item) => {
         const area = sizeMap.get(item.size) ?? null;
-        const gsm = Number(item.gsm);
-        const ream = Number(item.ream_per_box);
-        const sheets = Number(item.sheets_per_ream);
-
-        const validWeight =
-          area !== null &&
-          Number.isFinite(gsm) &&
-          gsm > 0 &&
-          Number.isFinite(ream) &&
-          ream > 0 &&
-          Number.isFinite(sheets) &&
-          sheets > 0;
-
-        // Berat satu SET = isi 5 ream (TOP + BOTTOM sebagai satu pasangan).
-        // Berat fisik TOP dan BOTTOM tidak dihitung.
-        const weightPerSet = validWeight
-          ? (area * gsm * sheets * ream) / 1_000_000_000_000
-          : null;
 
         const itemLocations = locationMaster.map((location) => {
           const key = `${item.id}-${location.id}`;
@@ -315,10 +274,6 @@ export default function Inventory() {
             bottom: balance.bottom,
             top: balance.top,
             completeSets,
-            totalWeight:
-              weightPerSet === null
-                ? null
-                : weightPerSet * completeSets,
           };
         });
 
@@ -336,14 +291,9 @@ export default function Inventory() {
         return {
           ...item,
           area,
-          weightPerSet,
           bottom,
           top,
           completeSets,
-          totalWeight:
-            weightPerSet === null
-              ? null
-              : weightPerSet * completeSets,
           locations: itemLocations,
           images: imageMap.get(item.id) || [],
         };
@@ -498,27 +448,14 @@ export default function Inventory() {
           totalItems: total.totalItems + 1,
           totalBottom: total.totalBottom + item.bottom,
           totalTop: total.totalTop + item.top,
-          totalWeight: total.totalWeight + (item.totalWeight ?? 0),
-          unknownWeightItems:
-            total.unknownWeightItems +
-            (item.weightPerSet === null ? 1 : 0),
         }),
         {
           totalItems: 0,
           totalBottom: 0,
           totalTop: 0,
-          totalWeight: 0,
-          unknownWeightItems: 0,
         }
       ),
     [items]
-  );
-
-  const totalWeight = summary.totalWeight;
-
-  const filteredWeight = filteredItems.reduce(
-    (total, item) => total + (item.totalWeight ?? 0),
-    0
   );
 
   const hasFilters =
@@ -800,8 +737,26 @@ export default function Inventory() {
     ? imageViewer.item.images[imageViewer.index]
     : null;
 
+  useEffect(() => {
+    if (!imageViewer) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") {
+        setImageViewer(null);
+        setZoom(1);
+      }
+    };
+
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [imageViewer]);
+
+  const selectedItemLocations = (selectedItem?.locations || []).filter(
+    (location) => location.bottom > 0 || location.top > 0,
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -817,13 +772,14 @@ export default function Inventory() {
         <button
           onClick={loadInventory}
           disabled={loading || authLoading || !session?.user}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          aria-label="Refresh data inventory"
+          title="Refresh data"
+          className="inline-flex self-start items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:self-auto"
         >
           <RefreshCw
             size={16}
             className={loading ? "animate-spin" : ""}
           />
-          Refresh Data
         </button>
       </div>
 
@@ -853,29 +809,29 @@ export default function Inventory() {
       )}
 
       {/* Summary */}
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon;
 
           return (
             <div
               key={card.title}
-              className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5"
+              className="rounded-xl border border-gray-200 bg-white p-3 sm:p-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-gray-500 sm:text-sm">
                   {card.title}
                 </p>
 
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#80D927]/15">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#80D927]/15">
                   <Icon
-                    size={19}
+                    size={17}
                     className="text-[#5FA91C]"
                   />
                 </div>
               </div>
 
-              <p className="mt-4 text-2xl font-bold text-gray-900 tabular-nums sm:text-3xl">
+              <p className="mt-2 text-xl font-bold text-gray-900 tabular-nums sm:text-2xl">
                 {loading ? "..." : card.value}
               </p>
 
@@ -887,84 +843,8 @@ export default function Inventory() {
         })}
       </div>
 
-      {/* Weight Summary */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5">
-        <div className="mb-4 flex items-center gap-2">
-          <Weight
-            size={20}
-            className="text-[#5FA91C]"
-          />
-
-          <div>
-            <h2 className="font-semibold text-gray-900">
-              Weight Inventory
-            </h2>
-
-            <p className="text-xs text-gray-500">
-              Total berat persediaan berdasarkan GSM dan ukuran fisik.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-lg bg-gray-50 p-4">
-            <p className="text-sm text-gray-500">
-              Weight Bottom
-            </p>
-
-            <p className="mt-2 text-2xl font-bold text-gray-900 tabular-nums">
-              {loading
-                ? "..."
-                : formatWeight(summary.totalBottomWeight)}
-            </p>
-
-            <p className="text-xs text-gray-400">
-              Metric Ton (MT)
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-gray-50 p-4">
-            <p className="text-sm text-gray-500">
-              Weight Top
-            </p>
-
-            <p className="mt-2 text-2xl font-bold text-gray-900 tabular-nums">
-              {loading
-                ? "..."
-                : formatWeight(summary.totalTopWeight)}
-            </p>
-
-            <p className="text-xs text-gray-400">
-              Metric Ton (MT)
-            </p>
-          </div>
-
-          <div className="rounded-lg bg-[#80D927]/10 p-4">
-            <p className="text-sm text-gray-600">
-              Total Weight Inventory
-            </p>
-
-            <p className="mt-2 text-2xl font-bold text-[#477F13] tabular-nums">
-              {loading ? "..." : formatWeight(totalWeight)}
-            </p>
-
-            <p className="text-xs text-gray-500">
-              Metric Ton (MT)
-            </p>
-          </div>
-        </div>
-
-        {!loading && summary.unknownWeightItems > 0 && (
-          <p className="mt-4 text-xs text-amber-700">
-            {summary.unknownWeightItems} item tidak dapat dihitung
-            Weight-nya karena luas ukuran atau data perhitungan belum
-            tersedia. Item tersebut tidak dimasukkan ke total Weight.
-          </p>
-        )}
-      </div>
-
       {/* Inventory Dashboard */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="space-y-4 border-b border-gray-200 p-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -1064,12 +944,6 @@ export default function Inventory() {
                 {filteredItems.length} hasil dari {items.length} item
               </span>
 
-              <span>
-                Weight hasil filter:{" "}
-                <strong className="text-gray-700">
-                  {formatWeight(filteredWeight)} MT
-                </strong>
-              </span>
             </div>
 
             {hasFilters && (
@@ -1119,29 +993,29 @@ export default function Inventory() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="max-h-[65vh] min-h-[320px] overflow-auto overscroll-contain rounded-b-xl">
               <table className="w-full min-w-[760px] text-sm">
-                <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+                <thead className="text-xs uppercase tracking-wide text-gray-600">
                   <tr>
-                    <th className="w-20 px-4 py-3 text-center">
+                    <th className="sticky top-0 z-20 w-20 bg-gray-100 px-4 py-3 text-center shadow-sm">
                       Foto
                     </th>
-                    <th className="w-14 px-3 py-3 text-center">
+                    <th className="sticky top-0 z-20 w-14 bg-gray-100 px-3 py-3 text-center shadow-sm">
                       No.
                     </th>
-                    <th className="px-4 py-3 text-left">
+                    <th className="sticky top-0 z-20 bg-gray-100 px-4 py-3 text-left shadow-sm">
                       Brand
                     </th>
-                    <th className="px-4 py-3 text-left">
+                    <th className="sticky top-0 z-20 bg-gray-100 px-4 py-3 text-left shadow-sm">
                       Size / Varian
                     </th>
-                    <th className="px-4 py-3 text-right">
+                    <th className="sticky top-0 z-20 bg-gray-100 px-4 py-3 text-right shadow-sm">
                       Bottom
                     </th>
-                    <th className="px-4 py-3 text-right">
+                    <th className="sticky top-0 z-20 bg-gray-100 px-4 py-3 text-right shadow-sm">
                       Top
                     </th>
-                    <th className="px-4 py-3 text-center">
+                    <th className="sticky top-0 z-20 bg-gray-100 px-4 py-3 text-center shadow-sm">
                       Status
                     </th>
                   </tr>
@@ -1255,8 +1129,8 @@ export default function Inventory() {
 
             <div className="border-t border-gray-200 px-5 py-3 text-xs text-gray-500">
               Menampilkan {filteredItems.length} dari {items.length} item aktif.
-              Klik baris untuk melihat detail persediaan. Klik foto untuk
-              melihat galeri desain.
+              Gulir area tabel untuk melihat item; header kolom tetap terlihat.
+              Klik baris untuk melihat detail, atau klik foto untuk membuka galeri.
             </div>
           </>
         )}
@@ -1532,7 +1406,7 @@ export default function Inventory() {
                 Ringkasan Ketersediaan
               </h3>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-lg border border-gray-200 p-3">
                   <p className="text-xs text-gray-500">
                     Total Bottom
@@ -1563,21 +1437,6 @@ export default function Inventory() {
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-gray-200 p-3">
-                  <p className="text-xs text-gray-500">
-                    Total Weight
-                  </p>
-
-                  <p className="mt-1 text-xl font-bold text-gray-900 tabular-nums">
-                    {selectedItem.totalWeight === null
-                      ? "N/A"
-                      : formatWeight(selectedItem.totalWeight)}
-                  </p>
-
-                  <p className="text-[10px] text-gray-400">
-                    MT
-                  </p>
-                </div>
               </div>
             </section>
 
@@ -1600,12 +1459,12 @@ export default function Inventory() {
                 </div>
               </div>
 
-              {selectedItem.locations.length === 0 ? (
+              {selectedItemLocations.length === 0 ? (
                 <div className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-                  Belum ada lokasi dengan Opening Stock Take terverifikasi.
+                  Item ini belum memiliki stok di lokasi mana pun.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-lg border border-gray-200">
+                <div className="max-h-[40vh] overflow-auto rounded-lg border border-gray-200">
                   <table className="w-full min-w-[650px] text-sm">
                     <thead className="bg-gray-50 text-xs text-gray-500">
                       <tr>
@@ -1621,14 +1480,12 @@ export default function Inventory() {
                         <th className="px-3 py-3 text-right">
                           Complete Sets
                         </th>
-                        <th className="px-3 py-3 text-right">
-                          Weight (MT)
-                        </th>
+
                       </tr>
                     </thead>
 
                     <tbody className="divide-y divide-gray-100">
-                      {selectedItem.locations.map((location) => (
+                      {selectedItemLocations.map((location) => (
                         <tr key={location.id}>
                           <td className="px-3 py-3">
                             <p className="font-semibold text-gray-800">
@@ -1650,12 +1507,6 @@ export default function Inventory() {
 
                           <td className="px-3 py-3 text-right font-semibold text-[#4D8D12] tabular-nums">
                             {formatNumber(location.completeSets)}
-                          </td>
-
-                          <td className="px-3 py-3 text-right tabular-nums">
-                            {location.totalWeight === null
-                              ? "N/A"
-                              : formatWeight(location.totalWeight)}
                           </td>
                         </tr>
                       ))}
@@ -1685,7 +1536,7 @@ export default function Inventory() {
         <div
           className="fixed inset-0 z-[60] flex flex-col bg-black/95"
           onClick={(event) => {
-            if (event.target === event.currentTarget) {
+            if (!event.target.closest("button, img")) {
               setImageViewer(null);
               setZoom(1);
             }
@@ -1728,14 +1579,17 @@ export default function Inventory() {
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   setImageViewer(null);
                   setZoom(1);
                 }}
-                className="ml-2 rounded-lg p-2 hover:bg-white/10"
+                aria-label="Tutup foto dan kembali ke inventory"
+                className="ml-2 inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/20"
                 title="Tutup"
               >
                 <X size={21} />
+                <span>Tutup</span>
               </button>
             </div>
           </div>
@@ -1778,6 +1632,27 @@ export default function Inventory() {
           </div>
         </div>
       )}
+
+      {!isForkliftOperator && <div className="fixed bottom-5 right-5 z-30 flex flex-col gap-3 sm:bottom-7 sm:right-7">
+        <button
+          type="button"
+          onClick={() => navigate("/stock-in")}
+          aria-label="Buka halaman Stok In"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#80D927] px-5 text-sm font-semibold text-[#17220C] shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#70C21F] hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#80D927]/40"
+        >
+          <PackagePlus size={19} />
+          Stok In
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate("/stock-out")}
+          aria-label="Buka halaman Stok Out"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#171B19] px-5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-gray-800 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gray-500/40"
+        >
+          <PackageMinus size={19} />
+          Stok Out
+        </button>
+      </div>}
     </div>
   );
 }
