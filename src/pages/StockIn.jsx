@@ -479,7 +479,7 @@ export default function StockIn() {
 
       {showForm && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
       <section className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
-        <div className="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
           <div>
             <h2 id="stock-in-dialog-title" className="font-semibold text-gray-800">
               {editingId ? "Koreksi Stock In" : "Form Stock In"}
@@ -491,7 +491,7 @@ export default function StockIn() {
             </p>
           </div>
 
-          <button type="button" onClick={resetForm} className="inline-flex items-center gap-1 self-start rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 sm:self-auto" aria-label="Tutup form Stock In"><X size={16} />Tutup</button>
+          <button type="button" onClick={resetForm} className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label="Tutup form Stock In" title="Tutup"><X size={20} /></button>
         </div>
 
         {notice.message && <div className={`mx-5 mt-4 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.message}</div>}
