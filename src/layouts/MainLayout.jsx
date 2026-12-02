@@ -102,9 +102,7 @@ export default function MainLayout() {
       >
         <div className="flex h-20 items-center justify-between border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#9BEE56] to-[#70C51D] shadow-[0_4px_16px_rgba(128,217,39,0.18)]">
-              <Boxes className="text-[#17220C]" size={23} />
-            </div>
+            <img src="/brand-logo-192.png" alt="Supporting Packaging Unit" className="h-10 w-10 rounded-xl object-cover shadow-[0_4px_16px_rgba(128,217,39,0.18)]" />
 
             <div>
               <p className="font-bold tracking-wide">SUPPORTING</p>
@@ -124,7 +122,7 @@ export default function MainLayout() {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-4">
-          <p className="px-3 py-3 text-[10px] uppercase tracking-widest text-gray-500">
+          <p className="px-3 py-3 text-[10px] uppercase tracking-widest text-gray-400">
             Menu utama
           </p>
 
@@ -252,12 +250,12 @@ export default function MainLayout() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 shadow-sm sm:gap-3 sm:px-3" aria-live="off">
-            <CalendarDays className="hidden text-[#659E2D] sm:block" size={17} />
+            <CalendarDays className="hidden text-[#426f21] sm:block" size={17} />
             <div className="text-right">
               <div className="text-[10px] font-semibold capitalize leading-4 text-gray-500 sm:text-[11px]">{formattedDate}</div>
               <div className="flex items-baseline justify-end gap-1">
                 <time className="font-mono text-sm font-bold tabular-nums tracking-wide text-gray-800" dateTime={now.toISOString()}>{formattedTime}</time>
-                <span className="text-[9px] font-semibold tracking-wider text-[#659E2D]">WIB</span>
+                <span className="text-[9px] font-semibold tracking-wider text-[#426f21]">WIB</span>
               </div>
             </div>
           </div>

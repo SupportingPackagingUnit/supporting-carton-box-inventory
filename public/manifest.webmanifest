@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Supporting Carton Box Inventory",
+  "short_name": "CCBOX",
+  "description": "Sistem persediaan Supporting Packaging Unit",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f3",
+  "theme_color": "#8c1017",
+  "icons": [
+    {
+      "src": "/brand-logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand-logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

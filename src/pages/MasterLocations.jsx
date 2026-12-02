@@ -177,7 +177,7 @@ export default function MasterLocations() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <MapPin className="text-[#5FA91C]" size={25} />
+            <MapPin className="text-[#426f21]" size={25} />
             <h1 className="text-2xl font-bold text-gray-900">
               Master Lokasi
             </h1>

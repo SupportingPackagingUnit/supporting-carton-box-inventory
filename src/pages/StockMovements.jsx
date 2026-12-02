@@ -262,7 +262,7 @@ export default function StockMovements() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]"><ArrowLeftRight size={23} /></div>
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#426f21]"><ArrowLeftRight size={23} /></div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Pergerakan Stok</h1>
             <p className="mt-1 text-sm text-gray-500">Kirim ke mesin, tutup shift, dan pindahkan stok antar lokasi.</p>
@@ -388,7 +388,7 @@ export default function StockMovements() {
             const typeName = isIssue ? "Kirim ke mesin" : isClose ? "Tutup shift / pengembalian" : "Pindah lokasi";
             return <article key={movement.id} className="overflow-hidden rounded-lg border border-gray-200">
               <div className="flex flex-col gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3"><span className="rounded-lg bg-white p-2 text-[#548C20]">{isClose ? <ArrowDownLeft size={17} /> : isIssue ? <ArrowUpRight size={17} /> : <ArrowLeftRight size={17} />}</span><div>
+                <div className="flex items-start gap-3"><span className="rounded-lg bg-white p-2 text-[#426f21]">{isClose ? <ArrowDownLeft size={17} /> : isIssue ? <ArrowUpRight size={17} /> : <ArrowLeftRight size={17} />}</span><div>
                   <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-900">{movement.movement_no}</span><span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-700">{typeName}</span>{isIssue && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${movement.status === "open" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>{movement.status === "open" ? "Menunggu tutup shift" : "Shift ditutup"}</span>}</div>
                   <p className="mt-1 text-xs text-gray-700">{source?.description || source?.code} <span className="px-1 text-gray-400">→</span> {destination?.description || destination?.code}</p>
                   <p className="mt-1 text-[11px] text-gray-500">Dibuat oleh {userName(userMap.get(movement.created_by), movement.created_by)} · {formatDate(movement.created_at)}{movement.shift ? ` · ${movement.shift}` : ""}</p>

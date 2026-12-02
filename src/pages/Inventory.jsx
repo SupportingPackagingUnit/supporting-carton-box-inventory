@@ -25,6 +25,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
@@ -57,7 +58,7 @@ function getItemDescription(item) {
 }
 
 function Modal({ children, onClose, wide = false }) {
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-6"
       onMouseDown={(event) => {
@@ -65,13 +66,17 @@ function Modal({ children, onClose, wide = false }) {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="inventory-detail-title"
         className={`relative max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white shadow-2xl ${
           wide ? "max-w-5xl" : "max-w-2xl"
         }`}
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -817,7 +822,7 @@ export default function Inventory() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#80D927]/15">
                   <Icon
                     size={17}
-                    className="text-[#5FA91C]"
+                    className="text-[#426f21]"
                   />
                 </div>
               </div>
@@ -1145,7 +1150,7 @@ export default function Inventory() {
         >
           <div className="sticky top-0 z-10 flex items-start justify-between border-b border-gray-200 bg-white px-5 py-4">
             <div className="pr-4">
-              <h2 className="text-lg font-bold text-gray-900">
+              <h2 id="inventory-detail-title" className="text-lg font-bold text-gray-900">
                 Detail Persediaan
               </h2>
 
@@ -1155,6 +1160,7 @@ export default function Inventory() {
             </div>
 
             <button
+              type="button"
               onClick={() => setSelectedItem(null)}
               disabled={
                 uploading ||
@@ -1162,6 +1168,8 @@ export default function Inventory() {
                 Boolean(primaryImageId)
               }
               className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"
+              aria-label="Tutup detail persediaan"
+              title="Tutup"
             >
               <X size={20} />
             </button>
@@ -1187,7 +1195,7 @@ export default function Inventory() {
                       fileInputRef.current?.click()
                     }
                     disabled={uploading}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#5FA91C] px-3 py-2 text-xs font-semibold text-white hover:bg-[#4D8D12] disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#3d6d1d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#31591a] disabled:opacity-50"
                   >
                     {uploading ? (
                       <RefreshCw
@@ -1251,7 +1259,7 @@ export default function Inventory() {
                         />
 
                         {image.is_primary && (
-                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#5FA91C] px-2 py-1 text-[10px] font-semibold text-white shadow">
+                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#3d6d1d] px-2 py-1 text-[10px] font-semibold text-white shadow">
                             <Star
                               size={11}
                               fill="currentColor"
@@ -1423,7 +1431,7 @@ export default function Inventory() {
                     Complete Sets
                   </p>
 
-                  <p className="mt-1 text-xl font-bold text-[#4D8D12] tabular-nums">
+                  <p className="mt-1 text-xl font-bold text-[#3d6d1d] tabular-nums">
                     {formatNumber(selectedItem.completeSets)}
                   </p>
                 </div>
@@ -1436,7 +1444,7 @@ export default function Inventory() {
               <div className="mb-3 flex items-center gap-2">
                 <MapPin
                   size={18}
-                  className="text-[#5FA91C]"
+                  className="text-[#426f21]"
                 />
 
                 <div>
@@ -1496,7 +1504,7 @@ export default function Inventory() {
                             {formatNumber(location.top)}
                           </td>
 
-                          <td className="px-3 py-3 text-right font-semibold text-[#4D8D12] tabular-nums">
+                          <td className="px-3 py-3 text-right font-semibold text-[#3d6d1d] tabular-nums">
                             {formatNumber(location.completeSets)}
                           </td>
                         </tr>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="red" x1="73" y1="28" x2="443" y2="487" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B5121B"/>
+      <stop offset=".52" stop-color="#880D14"/>
+      <stop offset="1" stop-color="#61080D"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="243" y1="26" x2="243" y2="250" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F12B32" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#F12B32" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="87" y="62" width="341" height="286" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <rect x="17" y="17" width="478" height="478" rx="82" fill="#350408"/>
+  <rect x="22" y="20" width="468" height="468" rx="78" fill="url(#red)" stroke="#D1262B" stroke-width="3"/>
+  <path d="M100 22h312c43 0 78 35 78 78v126C379 181 303 143 225 133 154 124 87 139 22 173V100c0-43 35-78 78-78Z" fill="url(#shine)"/>
+  <path d="M137 171 254 124l116 48-117 57-116-58Z" fill="#F7F4F1"/>
+  <path d="m137 171 116 58v115l-116-58V171Z" fill="#F8F7F5"/>
+  <path d="m370 172-117 57v115l117-59V172Z" fill="#E8E4E2"/>
+  <path d="m177 154 77-31 76 31-77 36-76-36Z" fill="#A20F17"/>
+  <path d="m181 180 22 11v38l-22-11v-38Z" fill="#9A1017"/>
+  <path d="m324 194 25-12v47l-25 13v-48Z" fill="#981019"/>
+  <path d="M148 260 183 277v17l-35-17v-17Z" fill="#A20F17"/>
+  <path d="M154 162c23-12 44-26 65-34 20-8 34-14 51-15 19-1 32 8 48 13 17 6 34 5 53 2v39c-22 4-39 1-58-5-19-6-33-16-50-17-18-1-34 8-54 18l-35 17-29-18 9 0Z" fill="#F9F8F6"/>
+  <path d="M166 154c21-9 42-21 61-27 21-7 34-12 51-9l37 8c13 3 27 4 44 2" stroke="#D9D4D1" stroke-width="8" stroke-linecap="round"/>
+  <path d="m351 172-1-54c0-8 6-14 14-14h7c8 0 14 6 14 14v57c-11 5-22 4-34-3Z" fill="#F8F7F5"/>
+  <path d="m331 224-53 66h36l-27 45c36-12 59-42 67-86h25l-48-63v38Z" fill="#A30D16" opacity=".72" filter="url(#shadow)"/>
+  <path d="m337 214-54 68h35l-24 42c35-13 56-41 63-82h23l-43-58v30Z" fill="#F8F7F5"/>
+  <path d="m332 237-26 33h28l-15 27c20-13 31-30 36-52h11l-25-35-9 27Z" fill="#A30D16"/>
+  <text x="256" y="383" text-anchor="middle" fill="#F7F4F1" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="700" letter-spacing="1.1">SUPPORTING</text>
+  <text x="256" y="427" text-anchor="middle" fill="#F7F4F1" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700" letter-spacing="1.2">PACKAGING</text>
+</svg>

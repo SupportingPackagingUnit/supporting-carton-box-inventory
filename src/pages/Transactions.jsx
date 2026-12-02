@@ -264,7 +264,7 @@ export default function Transactions() {
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]"><History size={25} /></div>
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#426f21]"><History size={25} /></div>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Riwayat Transaksi</h1>
             <p className="mt-1 text-sm text-gray-500">Rincian Stock In dan Stock Out untuk pemeriksaan dan audit.</p>

@@ -398,7 +398,7 @@ export default function StockIn() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]">
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#426f21]">
             <ArrowDownToLine size={25} />
           </div>
           <div>

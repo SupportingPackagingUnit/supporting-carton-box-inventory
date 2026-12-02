@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
-  Package,
   Eye,
   EyeOff,
   LoaderCircle,
@@ -37,7 +36,7 @@ export default function Login() {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f4f7f1] p-4 sm:p-8">
+    <main className="login-screen relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f4f7f1] p-4 sm:p-8">
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#80D927]/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-28 h-[30rem] w-[30rem] rounded-full bg-emerald-900/10 blur-3xl" />
 
@@ -48,13 +47,7 @@ export default function Login() {
           <div className="absolute -bottom-12 -right-16 h-72 w-72 rounded-full border border-white/10" />
 
           <div className="relative flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#80D927] shadow-lg shadow-black/20">
-              <Package size={25} className="text-[#17351f]" />
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-[0.16em]">SUPPORTING</p>
-              <p className="text-[11px] font-semibold tracking-[0.24em] text-[#a9e878]">CARTON BOX</p>
-            </div>
+            <img src="/brand-logo-512.png" alt="Supporting Packaging Unit" className="h-20 w-20 rounded-2xl object-cover shadow-lg shadow-black/20" />
           </div>
 
           <div className="relative max-w-md pb-6">
@@ -69,23 +62,17 @@ export default function Login() {
             </p>
           </div>
 
-          <p className="relative text-xs text-white/45">Supporting Carton Box · Inventory System</p>
+          <p className="relative text-xs text-white/70">Supporting Carton Box · Inventory System</p>
         </section>
 
         <section className="flex items-center justify-center px-6 py-10 sm:px-12 md:px-10 lg:px-14">
           <div className="w-full max-w-md">
             <div className="mb-9 flex items-center gap-3 md:hidden">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#80D927]">
-                <Package size={24} className="text-[#17351f]" />
-              </div>
-              <div>
-                <p className="text-sm font-bold tracking-wide text-gray-900">SUPPORTING</p>
-                <p className="text-[10px] font-semibold tracking-[0.2em] text-[#5FA91C]">CARTON BOX</p>
-              </div>
+              <img src="/brand-logo-512.png" alt="Supporting Packaging Unit" className="h-24 w-24 rounded-2xl object-cover shadow-md" />
             </div>
 
             <div className="mb-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5FA91C]">Selamat datang</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#426f21]">Selamat datang</p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight text-gray-900">Masuk ke akun Anda</h1>
               <p className="mt-2 text-sm leading-6 text-gray-500">
                 Masukkan username dan password untuk mengakses sistem persediaan.

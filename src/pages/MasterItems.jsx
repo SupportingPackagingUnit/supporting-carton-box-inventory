@@ -179,7 +179,7 @@ export default function MasterItems() {
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-green-50 p-2.5 text-[#548C20]"><Box size={25} /></div>
+          <div className="rounded-xl bg-green-50 p-2.5 text-[#426f21]"><Box size={25} /></div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Master Brand &amp; Size</h1>
             <p className="mt-1 text-sm text-gray-500">Tambah brand dan varian item beserta spesifikasi material dan ukuran.</p>
