@@ -149,7 +149,38 @@ main textarea::placeholder {
   opacity: 1;
 }
 
-.login-card { border-top: 4px solid #76c928 !important; }
+/* Login keeps the dark branded treatment in either system color mode. */
+main.login-screen {
+  color: #edf3ee;
+  color-scheme: dark;
+  background-color: #111713;
+}
+
+main.login-screen .login-card {
+  border-color: #303b33;
+  border-top: 4px solid #76c928;
+  background-color: #1b231e;
+  color: #edf3ee;
+  box-shadow: 0 30px 90px -35px rgba(0, 0, 0, 0.8);
+}
+
+main.login-screen .text-gray-900 { color: #f1f5f2; }
+main.login-screen .text-gray-700 { color: #ced8d1; }
+main.login-screen .text-gray-400 { color: #98a79c; }
+
+main.login-screen input {
+  color: #edf3ee;
+  color-scheme: dark;
+  background-color: #1b231e;
+  border-color: #354139;
+}
+
+main.login-screen input::placeholder { color: #93a197; }
+
+main.login-screen input:focus {
+  background-color: #202923;
+  border-color: #80b94c;
+}
 
 @media (prefers-color-scheme: dark) {
   :root {
