@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import { matchesSearch } from "../lib/search";
+import NumericInput from "../components/NumericInput";
 import {
   ClipboardList,
   MapPin,
@@ -1536,11 +1537,11 @@ export default function StockTake() {
                   <label className="mb-1.5 block text-sm font-medium">
                     GSM
                   </label>
-                  <input
+                  <NumericInput
                     required
-                    type="number"
                     min="0.01"
                     step="any"
+                    allowDecimal
                     value={entryForm.gsm}
                     onChange={(event) =>
                       updateForm("gsm", event.target.value)
@@ -1554,11 +1555,11 @@ export default function StockTake() {
                   <label className="mb-1.5 block text-sm font-medium">
                     Ream per Box
                   </label>
-                  <input
+                  <NumericInput
                     required
-                    type="number"
                     min="0.01"
                     step="any"
+                    allowDecimal
                     value={entryForm.ream}
                     onChange={(event) =>
                       updateForm("ream", event.target.value)
@@ -1581,9 +1582,8 @@ export default function StockTake() {
                   <label className="mb-1.5 block text-sm font-medium">
                     Bottom Good
                   </label>
-                  <input
+                  <NumericInput
                     required
-                    type="number"
                     min="0"
                     step="1"
                     value={entryForm.bottom}
@@ -1598,9 +1598,8 @@ export default function StockTake() {
                   <label className="mb-1.5 block text-sm font-medium">
                     Top Good
                   </label>
-                  <input
+                  <NumericInput
                     required
-                    type="number"
                     min="0"
                     step="1"
                     value={entryForm.top}

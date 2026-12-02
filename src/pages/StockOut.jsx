@@ -8,6 +8,7 @@ import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
+import NumericInput from "../components/NumericInput";
 import { localDateString, shiftFromDate } from "../lib/shift";
 
 const DESTINATIONS = ["Cut Size 1", "Cut Size 2", "Cut Size 3", "Cut Size 4", "Cut Size 5", "Finishing GSP"];
@@ -277,8 +278,8 @@ export default function StockOut() {
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="block text-xs font-semibold text-gray-600">Tujuan *<select value={line.destination} onChange={(e) => patchLine(line.key, { destination: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]">{DESTINATIONS.map((d) => <option key={d}>{d}</option>)}</select></label>
-                  <label className="block text-xs font-semibold text-gray-600">BOTTOM *<input type="number" min="0" step="1" value={line.bottom_qty} onChange={(e) => patchLine(line.key, { bottom_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
-                  <label className="block text-xs font-semibold text-gray-600">TOP *<input type="number" min="0" step="1" value={line.top_qty} onChange={(e) => patchLine(line.key, { top_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                  <label className="block text-xs font-semibold text-gray-600">BOTTOM *<NumericInput min="0" step="1" value={line.bottom_qty} onChange={(e) => patchLine(line.key, { bottom_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                  <label className="block text-xs font-semibold text-gray-600">TOP *<NumericInput min="0" step="1" value={line.top_qty} onChange={(e) => patchLine(line.key, { top_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
                   <label className="block text-xs font-semibold text-gray-600">Catatan Detail<input value={line.notes} onChange={(e) => patchLine(line.key, { notes: e.target.value })} disabled={saving} placeholder="Opsional" className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
                 </div>
                 {line.item_id && line.location_id && <p className="mt-2 text-xs text-gray-500">Saldo lokasi: Bottom <b>{fmt(stock.bottom)}</b> · Top <b>{fmt(stock.top)}</b>{(prior.bottom || prior.top) ? ` · Sudah dialokasikan di baris lain: Bottom ${fmt(prior.bottom)}, Top ${fmt(prior.top)}` : ""}</p>}

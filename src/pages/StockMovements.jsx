@@ -18,6 +18,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
+import NumericInput from "../components/NumericInput";
 import { machineShiftFromDate, previousLocalDate, productionDateFromDate } from "../lib/shift";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
@@ -413,10 +414,10 @@ export default function StockMovements() {
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <label className="text-xs font-medium text-gray-600">Hitung fisik Bottom *
-                      <input type="number" min="0" step="1" value={line.bottom_qty} onChange={(event) => updateCloseLine(line.item_id, { bottom_qty: event.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                      <NumericInput min="0" step="1" value={line.bottom_qty} onChange={(event) => updateCloseLine(line.item_id, { bottom_qty: event.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                     </label>
                     <label className="text-xs font-medium text-gray-600">Hitung fisik Top *
-                      <input type="number" min="0" step="1" value={line.top_qty} onChange={(event) => updateCloseLine(line.item_id, { top_qty: event.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                      <NumericInput min="0" step="1" value={line.top_qty} onChange={(event) => updateCloseLine(line.item_id, { top_qty: event.target.value })} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                     </label>
                   </div>
                   <p className="mt-2 text-xs text-gray-600">Pemakaian terhitung: Bottom {formatNumber(bottomConsumed)} · Top {formatNumber(topConsumed)}{line.disposition === "completed" ? ` · Kembali ke PENERIMAAN: Bottom ${formatNumber(Number(line.bottom_qty) || 0)} · Top ${formatNumber(Number(line.top_qty) || 0)}` : line.disposition === "continue" ? " · Sisa dibawa ke produksi berikutnya" : " · Pilih status untuk menentukan penanganan sisa"}</p>
@@ -477,8 +478,8 @@ export default function StockMovements() {
                   {term && <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((option) => <button type="button" key={option.id} onClick={() => updateLine(line.key, { item_id: String(option.id), itemSearch: "" })} className="block w-full border-b border-gray-100 px-3 py-2 text-left last:border-0 hover:bg-green-50"><span className="block text-xs font-semibold text-gray-800">{option.brand} – {option.size}</span><span className="text-[10px] text-gray-500">GSM {option.gsm || "-"} · Material {option.no_material || "-"}</span></button>) : <p className="p-3 text-xs text-gray-500">Item tidak ditemukan.</p>}</div>}
                   {item && <p className="mt-1 text-[10px] text-gray-500">Tersedia di asal: Bottom {formatNumber(available.bottom)} · Top {formatNumber(available.top)}</p>}
                 </div>
-                <label className="text-xs font-semibold text-gray-600 sm:col-span-1">Bottom *<input type="number" min="0" step="1" value={line.bottom_qty} onChange={(event) => updateLine(line.key, { bottom_qty: event.target.value })} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal" /></label>
-                <label className="text-xs font-semibold text-gray-600 sm:col-span-1">Top *<input type="number" min="0" step="1" value={line.top_qty} onChange={(event) => updateLine(line.key, { top_qty: event.target.value })} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal" /></label>
+                <label className="text-xs font-semibold text-gray-600 sm:col-span-1">Bottom *<NumericInput min="0" step="1" value={line.bottom_qty} onChange={(event) => updateLine(line.key, { bottom_qty: event.target.value })} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal" /></label>
+                <label className="text-xs font-semibold text-gray-600 sm:col-span-1">Top *<NumericInput min="0" step="1" value={line.top_qty} onChange={(event) => updateLine(line.key, { top_qty: event.target.value })} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal" /></label>
                 <button type="button" onClick={() => setLines((current) => current.length === 1 ? [createLine()] : current.filter((entry) => entry.key !== line.key))} className="self-end rounded-lg border border-gray-300 bg-white p-2.5 text-gray-500 hover:text-red-600" aria-label={`Hapus item ${index + 1}`}><X size={16} /></button>
               </div>;
             })}

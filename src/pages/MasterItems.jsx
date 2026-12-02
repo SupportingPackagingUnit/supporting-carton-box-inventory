@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
+import NumericInput from "../components/NumericInput";
 
 const initialForm = {
   brand: "",
@@ -215,20 +216,20 @@ export default function MasterItems() {
               <datalist id="master-size-options">{sizes.filter((size) => size.is_active).map((size) => <option key={size.id} value={size.name} />)}</datalist>
             </label>
             <label className="text-xs font-semibold text-gray-600">GSM *
-              <input type="number" min="0.01" step="any" value={form.gsm} onChange={(event) => updateForm("gsm", event.target.value)} required placeholder="Contoh: 250" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
+              <NumericInput min="0.01" step="any" allowDecimal value={form.gsm} onChange={(event) => updateForm("gsm", event.target.value)} required placeholder="Contoh: 250" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
             </label>
             <label className="text-xs font-semibold text-gray-600">Ream / Box *
-              <input type="number" min="0.01" step="any" value={form.ream_per_box} onChange={(event) => updateForm("ream_per_box", event.target.value)} required placeholder="Contoh: 5" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
+              <NumericInput min="0.01" step="any" allowDecimal value={form.ream_per_box} onChange={(event) => updateForm("ream_per_box", event.target.value)} required placeholder="Contoh: 5" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
             </label>
             <label className="text-xs font-semibold text-gray-600">Sheets / Ream *
-              <input type="number" min="1" step="1" value={form.sheets_per_ream} onChange={(event) => updateForm("sheets_per_ream", event.target.value)} required className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
+              <NumericInput min="1" step="1" value={form.sheets_per_ream} onChange={(event) => updateForm("sheets_per_ream", event.target.value)} required className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
             </label>
             <div className="flex items-end rounded-lg bg-blue-50 px-3 py-2.5 text-xs text-blue-800"><Ruler size={16} className="mr-2 shrink-0" />Masukkan panjang dan lebar size dalam milimeter (mm).</div>
             <label className="text-xs font-semibold text-gray-600">Panjang (mm) *
-              <input type="number" min="0.01" step="any" value={form.width_mm} onChange={(event) => updateForm("width_mm", event.target.value)} required placeholder="Panjang dalam mm" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
+              <NumericInput min="0.01" step="any" allowDecimal value={form.width_mm} onChange={(event) => updateForm("width_mm", event.target.value)} required placeholder="Panjang dalam mm" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
             </label>
             <label className="text-xs font-semibold text-gray-600">Lebar (mm) *
-              <input type="number" min="0.01" step="any" value={form.height_mm} onChange={(event) => updateForm("height_mm", event.target.value)} required placeholder="Lebar dalam mm" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
+              <NumericInput min="0.01" step="any" allowDecimal value={form.height_mm} onChange={(event) => updateForm("height_mm", event.target.value)} required placeholder="Lebar dalam mm" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />
             </label>
             <label className="text-xs font-semibold text-gray-600">No. Material
               <input value={form.no_material} onChange={(event) => updateForm("no_material", event.target.value)} maxLength={100} placeholder="Opsional" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" />

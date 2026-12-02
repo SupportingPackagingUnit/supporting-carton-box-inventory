@@ -18,6 +18,7 @@ import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
+import NumericInput from "../components/NumericInput";
 
 const initialForm = {
   item_id: "",
@@ -587,8 +588,7 @@ export default function StockIn() {
               <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Jumlah Bottom
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="1"
                 value={form.bottom_qty}
@@ -604,8 +604,7 @@ export default function StockIn() {
               <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Jumlah Top
               </label>
-              <input
-                type="number"
+              <NumericInput
                 min="0"
                 step="1"
                 value={form.top_qty}
