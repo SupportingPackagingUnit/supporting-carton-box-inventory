@@ -40,7 +40,7 @@ export default function Login() {
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#80D927]/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-28 h-[30rem] w-[30rem] rounded-full bg-emerald-900/10 blur-3xl" />
 
-      <div className="relative w-full max-w-md overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-[0_30px_90px_-35px_rgba(25,45,17,0.35)]">
+      <div className="login-card relative w-full max-w-md overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-[0_30px_90px_-35px_rgba(25,45,17,0.35)]">
         <section className="flex items-center justify-center px-6 py-8 sm:px-10 sm:py-10">
           <div className="w-full">
             <div className="mb-8 flex items-center gap-4">

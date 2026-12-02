@@ -149,6 +149,8 @@ main textarea::placeholder {
   opacity: 1;
 }
 
+.login-card { border-top: 4px solid #76c928 !important; }
+
 @media (prefers-color-scheme: dark) {
   :root {
     color: #edf3ee;
@@ -259,8 +261,9 @@ main textarea::placeholder {
   main .login-screen,
   main.login-screen { background-color: #111713; }
 
-  main.login-screen > .relative.w-full.max-w-md {
+  main.login-screen .login-card {
     border-color: #303b33;
+    border-top-color: #76c928;
     background-color: #1b231e;
     box-shadow: 0 30px 90px -35px rgba(0, 0, 0, 0.8);
   }
