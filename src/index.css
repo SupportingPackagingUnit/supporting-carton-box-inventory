@@ -108,20 +108,63 @@ main table tbody tr:hover {
   background-color: rgba(128, 217, 39, 0.045);
 }
 
-main input:not([type="checkbox"]),
-main select,
-main textarea {
+main:not(.login-screen) input:not([type="checkbox"]),
+main:not(.login-screen) select,
+main:not(.login-screen) textarea {
   border-radius: 0.7rem;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  border-color: #c6d1c2;
+  background-color: #fff;
+  background-image: linear-gradient(to bottom, #edf2ec 0%, #f8faf7 18%, #fff 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.95), 0 2px 5px rgba(23, 27, 25, 0.07);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-main input:focus,
-main select:focus,
-main textarea:focus {
+main:not(.login-screen) input:not([type="checkbox"]):focus,
+main:not(.login-screen) select:focus,
+main:not(.login-screen) textarea:focus {
   border-color: #80b94c;
   outline: none;
-  box-shadow: 0 0 0 3px rgba(128, 217, 39, 0.15);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.85), 0 0 0 3px rgba(128, 217, 39, 0.2), 0 3px 8px rgba(41, 74, 24, 0.11);
 }
+
+/* Portals are rendered outside main; keep modal fields visually consistent. */
+body .fixed.inset-0 input:not([type="checkbox"]),
+body .fixed.inset-0 select,
+body .fixed.inset-0 textarea {
+  border-color: #c6d1c2;
+  background-color: #fff;
+  background-image: linear-gradient(to bottom, #edf2ec 0%, #f8faf7 18%, #fff 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.95), 0 2px 5px rgba(23, 27, 25, 0.07);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+body .fixed.inset-0 input:not([type="checkbox"]):focus,
+body .fixed.inset-0 select:focus,
+body .fixed.inset-0 textarea:focus {
+  border-color: #80b94c;
+  outline: none;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.85), 0 0 0 3px rgba(128, 217, 39, 0.2), 0 3px 8px rgba(41, 74, 24, 0.11);
+}
+
+.brand-item-option { transition: background-color 140ms ease, box-shadow 140ms ease; }
+.brand-item-option:hover { background-color: #f0f8e8; }
+.brand-item-option-selected {
+  background-color: #e7f6d9 !important;
+  box-shadow: inset 4px 0 #65b924, inset 0 0 0 1px rgba(101, 185, 36, 0.3);
+}
+.brand-item-option-selected .text-gray-800 { color: #233a1c; }
+.brand-item-option-selected .text-gray-500 { color: #48633d; }
+.brand-item-summary {
+  border-color: #65b924 !important;
+  border-left: 4px solid #65b924 !important;
+  background-color: #eff8e8 !important;
+}
+.brand-item-selected-field {
+  border-color: #65b924 !important;
+  background-image: linear-gradient(to bottom, #e7f6d9 0%, #f7fcf2 100%) !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.8), 0 0 0 2px rgba(101, 185, 36, 0.2) !important;
+}
+.brand-item-selected-field::placeholder { color: #385b2a; opacity: 1; }
 
 main button:not(:disabled):focus-visible,
 nav a:focus-visible,
@@ -230,6 +273,25 @@ main.login-screen input:focus {
   .bg-red-50 { background-color: #321f20; }
   .bg-orange-100 { background-color: #38291b; }
 
+  .brand-item-option:hover { background-color: #26372a; }
+  .brand-item-option-selected {
+    background-color: #274229 !important;
+    box-shadow: inset 4px 0 #80d927, inset 0 0 0 1px rgba(128, 217, 39, 0.42);
+  }
+  .brand-item-option-selected .text-gray-800 { color: #f0f8ec; }
+  .brand-item-option-selected .text-gray-500 { color: #c0d7b5; }
+  .brand-item-summary {
+    border-color: #6daf3c !important;
+    border-left-color: #80d927 !important;
+    background-color: #203524 !important;
+  }
+  .brand-item-selected-field {
+    border-color: #80d927 !important;
+    background-image: linear-gradient(to bottom, #17281b 0%, #203524 100%) !important;
+    box-shadow: inset 0 1px 2px rgba(7, 13, 9, 0.35), 0 0 0 2px rgba(128, 217, 39, 0.24) !important;
+  }
+  .brand-item-selected-field::placeholder { color: #c4e7ae; opacity: 1; }
+
   .border-gray-100 { border-color: #2b352e; }
   .border-gray-200 { border-color: #354139; }
   .border-gray-300 { border-color: #46544b; }
@@ -275,17 +337,73 @@ main.login-screen input:focus {
 
   main table tbody tr:hover { background-color: rgba(128, 217, 39, 0.07); }
 
-  main input,
-  main select,
-  main textarea {
+  main:not(.login-screen) input:not([type="checkbox"]),
+  main:not(.login-screen) select,
+  main:not(.login-screen) textarea {
     color: #edf3ee;
     background-color: #1b231e;
-    border-color: #46544b;
+    background-image: linear-gradient(to bottom, #111a15 0%, #1b2620 22%, #202b25 100%);
+    border-color: #425248;
+    box-shadow: inset 0 1px 2px rgba(7, 13, 9, 0.5), 0 2px 5px rgba(0, 0, 0, 0.2);
     color-scheme: dark;
+  }
+
+  main:not(.login-screen) input:not([type="checkbox"]):focus,
+  main:not(.login-screen) select:focus,
+  main:not(.login-screen) textarea:focus {
+    border-color: #80d927;
+    background-image: linear-gradient(to bottom, #17221b 0%, #202b25 100%);
+    box-shadow: inset 0 1px 2px rgba(7, 13, 9, 0.35), 0 0 0 3px rgba(128, 217, 39, 0.22), 0 3px 8px rgba(0, 0, 0, 0.22);
+  }
+
+  /* Modal portals live under body rather than main; keep their text and fields readable too. */
+  body .fixed.inset-0 .text-gray-900 { color: #f1f5f2; }
+  body .fixed.inset-0 .text-gray-800 { color: #e4ebe6; }
+  body .fixed.inset-0 .text-gray-700 { color: #ced8d1; }
+  body .fixed.inset-0 .text-gray-600 { color: #bdc9c1; }
+  body .fixed.inset-0 .text-gray-500 { color: #aab8ae; }
+  body .fixed.inset-0 .text-gray-400 { color: #98a79c; }
+  body .fixed.inset-0 .text-green-900,
+  body .fixed.inset-0 .text-green-800,
+  body .fixed.inset-0 .text-green-700,
+  body .fixed.inset-0 .text-green-600,
+  body .fixed.inset-0 [class*="text-[#426f21]"],
+  body .fixed.inset-0 [class*="text-[#3d6d1d]"] { color: #a9df77; }
+  body .fixed.inset-0 .text-blue-800,
+  body .fixed.inset-0 .text-blue-700,
+  body .fixed.inset-0 .text-blue-600 { color: #9acbfa; }
+  body .fixed.inset-0 .text-red-800,
+  body .fixed.inset-0 .text-red-700,
+  body .fixed.inset-0 .text-red-600,
+  body .fixed.inset-0 .text-red-500 { color: #ffaaa8; }
+  body .fixed.inset-0 .text-amber-800,
+  body .fixed.inset-0 .text-amber-700,
+  body .fixed.inset-0 .text-amber-600 { color: #f2ce7a; }
+  body .fixed.inset-0 [class~="bg-blue-50/60"] { background-color: #1a2936; }
+
+  body .fixed.inset-0 input:not([type="checkbox"]),
+  body .fixed.inset-0 select,
+  body .fixed.inset-0 textarea {
+    color: #edf3ee;
+    background-color: #1b231e;
+    background-image: linear-gradient(to bottom, #111a15 0%, #1b2620 22%, #202b25 100%);
+    border-color: #425248;
+    box-shadow: inset 0 1px 2px rgba(7, 13, 9, 0.5), 0 2px 5px rgba(0, 0, 0, 0.2);
+    color-scheme: dark;
+  }
+
+  body .fixed.inset-0 input:not([type="checkbox"]):focus,
+  body .fixed.inset-0 select:focus,
+  body .fixed.inset-0 textarea:focus {
+    border-color: #80d927;
+    background-image: linear-gradient(to bottom, #17221b 0%, #202b25 100%);
+    box-shadow: inset 0 1px 2px rgba(7, 13, 9, 0.35), 0 0 0 3px rgba(128, 217, 39, 0.22), 0 3px 8px rgba(0, 0, 0, 0.22);
   }
 
   main input::placeholder,
   main textarea::placeholder { color: #93a197; }
+  body .fixed.inset-0 input::placeholder,
+  body .fixed.inset-0 textarea::placeholder { color: #aab8ae; opacity: 1; }
 
   main option { color: #edf3ee; background-color: #1b231e; }
 

@@ -530,7 +530,7 @@ export default function StockIn() {
                 value={searchItem}
                 onChange={(event) => setSearchItem(event.target.value)}
                 placeholder="Ketik nama Brand, Size, GSM, atau No Material..."
-                className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className={`w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 ${selectedItem && !searchItem ? "brand-item-selected-field" : ""}`}
               />
             </div>
 
@@ -548,9 +548,9 @@ export default function StockIn() {
                       updateForm("item_id", String(item.id));
                       setSearchItem("");
                     }}
-                    className={`flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-gray-50 ${
+                    className={`brand-item-option flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-gray-50 ${
                       String(form.item_id) === String(item.id)
-                        ? "bg-green-50"
+                        ? "brand-item-option-selected"
                         : ""
                     }`}
                   >
@@ -568,7 +568,7 @@ export default function StockIn() {
             </div>
 
             {selectedItem && (
-              <div className="mt-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm">
+              <div className="brand-item-summary mt-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm">
                 <p className="font-semibold text-green-900">
                   {selectedItem.brand} – {selectedItem.size}
                   {selectedItem.size_code ? ` (${selectedItem.size_code})` : ""}

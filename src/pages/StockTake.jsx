@@ -1468,7 +1468,7 @@ export default function StockTake() {
                             key={item.id}
                             type="button"
                             onClick={() => selectExistingItem(item)}
-                            className="block w-full border-b p-3 text-left last:border-0 hover:bg-green-50"
+                            className={`brand-item-option block w-full border-b p-3 text-left last:border-0 hover:bg-green-50 ${entryForm.itemId === String(item.id) ? "brand-item-option-selected" : ""}`}
                           >
                             <p className="text-sm font-semibold">
                               {item.brand}
@@ -1502,7 +1502,7 @@ export default function StockTake() {
                     updateForm("brand", event.target.value)
                   }
                   placeholder="Pilih atau ketik Brand baru"
-                  className="w-full rounded-lg border px-3 py-3"
+                  className={`w-full rounded-lg border px-3 py-3 ${entryForm.itemId ? "brand-item-selected-field" : ""}`}
                 />
                 <datalist id="stocktake-brands">
                   {itemBrands.map((brand) => (
