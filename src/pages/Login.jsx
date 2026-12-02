@@ -40,49 +40,18 @@ export default function Login() {
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#80D927]/15 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-28 h-[30rem] w-[30rem] rounded-full bg-emerald-900/10 blur-3xl" />
 
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-[0_30px_90px_-35px_rgba(25,45,17,0.35)] md:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative hidden min-h-[640px] flex-col justify-between overflow-hidden bg-[#17351f] p-12 text-white md:flex">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_15%,rgba(128,217,39,0.28),transparent_35%),linear-gradient(145deg,transparent_25%,rgba(0,0,0,0.3))]" />
-          <div className="absolute -bottom-24 -right-28 h-96 w-96 rounded-full border border-white/10" />
-          <div className="absolute -bottom-12 -right-16 h-72 w-72 rounded-full border border-white/10" />
-
-          <div className="relative flex items-center gap-3">
-            <img src="/brand-logo-512.png" alt="Supporting Packaging Unit" className="h-20 w-20 rounded-2xl object-cover shadow-lg shadow-black/20" />
-          </div>
-
-          <div className="relative max-w-md pb-6">
-            <span className="mb-5 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium tracking-wide text-[#c8e9b0]">
-              INVENTORY MANAGEMENT SYSTEM
-            </span>
-            <h2 className="text-4xl font-semibold leading-tight tracking-tight">
-              Supporting Packaging Unit
-            </h2>
-            <p className="mt-5 max-w-sm text-sm leading-6 text-white/65">
-              Sistem pencatatan dan pemantauan stok Carton Box Supporting Packaging Unit.
-            </p>
-          </div>
-
-          <p className="relative text-xs text-white/70">Supporting Carton Box · Inventory System</p>
-        </section>
-
-        <section className="flex items-center justify-center px-6 py-10 sm:px-12 md:px-10 lg:px-14">
-          <div className="w-full max-w-md">
-            <div className="mb-9 flex items-center gap-3 md:hidden">
-              <img src="/brand-logo-512.png" alt="Supporting Packaging Unit" className="h-24 w-24 rounded-2xl object-cover shadow-md" />
-            </div>
-
-            <div className="mb-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#426f21]">Selamat datang</p>
-              <h1 className="mt-2 text-3xl font-semibold tracking-tight text-gray-900">Masuk ke akun Anda</h1>
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                Masukkan username dan password untuk mengakses sistem persediaan.
-              </p>
+      <div className="relative w-full max-w-md overflow-hidden rounded-[2rem] border border-white/80 bg-white shadow-[0_30px_90px_-35px_rgba(25,45,17,0.35)]">
+        <section className="flex items-center justify-center px-6 py-8 sm:px-10 sm:py-10">
+          <div className="w-full">
+            <div className="mb-8 flex items-center gap-4">
+              <img src="/brand-logo-512.png" alt="Supporting Packaging Unit" className="h-16 w-16 rounded-2xl object-cover shadow-md" />
+              <h1 className="text-2xl font-bold tracking-[0.12em] text-gray-900">LOGIN</h1>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">
-                Username
+              <label className="mb-2 block text-sm font-semibold uppercase tracking-wide text-gray-700">
+                USERNAME
               </label>
 
               <input
@@ -99,8 +68,8 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700">
-                Password
+              <label className="mb-2 block text-sm font-semibold uppercase tracking-wide text-gray-700">
+                PASSWORD
               </label>
 
               <div className="relative">
@@ -147,7 +116,7 @@ export default function Login() {
               {submitting && (
                 <LoaderCircle size={18} className="animate-spin" />
               )}
-              {submitting ? "Memproses..." : "Masuk"}
+              {submitting ? "Memproses..." : "MASUK"}
             </button>
             </form>
 

@@ -259,7 +259,7 @@ main textarea::placeholder {
   main .login-screen,
   main.login-screen { background-color: #111713; }
 
-  main.login-screen > .relative.grid {
+  main.login-screen > .relative.w-full.max-w-md {
     border-color: #303b33;
     background-color: #1b231e;
     box-shadow: 0 30px 90px -35px rgba(0, 0, 0, 0.8);
