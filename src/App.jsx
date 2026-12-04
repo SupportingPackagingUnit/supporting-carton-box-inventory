@@ -14,6 +14,7 @@ import UserManagement from "./pages/UserManagement";
 import Transactions from "./pages/Transactions";
 import MasterItems from "./pages/MasterItems";
 import StockMovements from "./pages/StockMovements";
+import MiniMap from "./pages/MiniMap";
 
 function ProtectedRoute({
   children,
@@ -80,6 +81,7 @@ function ProtectedRoute({
 function AppRoutes() {
   return (
     <Routes>
+      <Route path="/mini-map" element={<MiniMap />} />
       <Route path="/login" element={<Login />} />
 
       <Route
