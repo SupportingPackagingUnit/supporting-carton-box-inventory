@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Footprints, MapPin, Minus, Plus, Search, X } from "lucide-react";
+import { Footprints, LocateFixed, MapPin, Minus, Plus, Search, X } from "lucide-react";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 const formatNumber = (value) => numberFormat.format(Number(value) || 0);
@@ -132,24 +132,63 @@ export default function MiniMap() {
       viewport.scrollTop = gesture.mapY * nextZoom - y;
     }
   };
-  const highlightedItems = useMemo(
-    () => new Set(previewRows.filter((item) => matchesSearch(item, search)).map((item) => item.item_id)),
+  const searchResults = useMemo(
+    () => previewRows.filter((item) => matchesSearch(item, search)),
     [search],
   );
+  const highlightedItems = useMemo(
+    () => new Set(searchResults.map((item) => item.item_id)),
+    [searchResults],
+  );
+
+  const resetMapView = () => {
+    setZoom(1);
+    requestAnimationFrame(() => {
+      const viewport = viewportRef.current;
+      if (!viewport) return;
+      viewport.scrollLeft = 0;
+      viewport.scrollTop = 0;
+    });
+  };
 
   return (
     <main className="mini-map-screen">
-      <label className="mini-map-search">
-        <Search size={19} className="shrink-0 text-gray-500" />
-        <input
-          autoComplete="off"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Cari barang atau area"
-          aria-label="Cari barang atau area"
-        />
-        {search && <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian"><X size={18} /></button>}
-      </label>
+      <div className="mini-map-search-dock">
+        <label className="mini-map-search">
+          <Search size={20} className="shrink-0 text-gray-500" />
+          <input
+            autoComplete="off"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari brand, ukuran, GSM, atau lokasi"
+            aria-label="Cari brand, ukuran, GSM, atau lokasi"
+          />
+          {search && <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian"><X size={18} /></button>}
+        </label>
+        {search.trim() && !selectedItem && (
+          <div className="mini-map-search-results" aria-label="Hasil pencarian" aria-live="polite">
+            <p className="mini-map-search-results-count">
+              {searchResults.length
+                ? `${searchResults.length} posisi ditemukan`
+                : "Barang atau lokasi tidak ditemukan"}
+            </p>
+            {searchResults.map((item) => (
+              <button
+                key={item.item_id}
+                type="button"
+                className="mini-map-search-result"
+                onClick={() => setSelectedItem(item)}
+              >
+                <span className="mini-map-search-result-icon"><MapPin size={16} /></span>
+                <span className="mini-map-search-result-copy">
+                  <strong>{item.brand}</strong>
+                  <span>{item.size} · GSM {formatNumber(item.gsm)} · {item.location_code}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div ref={viewportRef} className="mini-map-viewport" aria-label="Denah gudang mini map" onWheel={onMapWheel} onTouchStart={onMapTouchStart} onTouchMove={onMapTouchMove} onTouchEnd={() => { pinchRef.current = null; }} onTouchCancel={() => { pinchRef.current = null; }}>
         <div className="warehouse-map-frame" style={{ width: layoutSize.width ? `${layoutSize.width * zoom}px` : `calc(min(1200px, 100vw - 24px) * ${zoom})`, minWidth: `calc(760px * ${zoom})`, height: layoutSize.height ? `${layoutSize.height * zoom}px` : undefined }}>
@@ -173,16 +212,12 @@ export default function MiniMap() {
                 return <div key={code} className={`warehouse-area ${code === "J5" ? "warehouse-area-j5" : ""} ${highlighted ? "warehouse-area-highlight" : ""}`}>
                   <span className="warehouse-area-code">{code}</span>
                   {code === "J5" && areaItems.length > 0 ? <div className="warehouse-position-grid" aria-label="Contoh posisi di J5">
-                    {areaItems.map((item) => <button
+                    {areaItems.map((item) => <WarehousePositionCard
                       key={item.item_id}
-                      type="button"
-                      onClick={() => setSelectedItem(item)}
-                      className={`warehouse-position-card ${highlightedItems.has(item.item_id) ? "warehouse-position-highlight" : ""}`}
-                      aria-label={`${item.brand}, B ${formatNumber(item.bottom_qty)}, T ${formatNumber(item.top_qty)}. Buka detail`}
-                    >
-                      <span className="warehouse-position-brand">{item.brand.replace("Contoh ", "")}</span>
-                      <span className="warehouse-position-qty">B {formatNumber(item.bottom_qty)}<br />T {formatNumber(item.top_qty)}</span>
-                    </button>)}
+                      item={item}
+                      highlighted={highlightedItems.has(item.item_id)}
+                      onSelect={() => setSelectedItem(item)}
+                    />)}
                   </div> : <div className="warehouse-area-block" />}
                 </div>;
               })}
@@ -196,9 +231,12 @@ export default function MiniMap() {
                 return <div key={code} className={`warehouse-ll-area ${highlighted ? "warehouse-area-highlight" : ""}`} style={{ gridRow: index + 6 }}>
                   <span className="warehouse-area-code">{code}</span>
                   {areaItems.length ? <div className="warehouse-position-grid warehouse-position-grid-single">
-                    {areaItems.map((item) => <button key={item.item_id} type="button" onClick={() => setSelectedItem(item)} className={`warehouse-position-card ${highlightedItems.has(item.item_id) ? "warehouse-position-highlight" : ""}`} aria-label={`${item.brand}, B ${formatNumber(item.bottom_qty)}, T ${formatNumber(item.top_qty)}. Buka detail`}>
-                      <span className="warehouse-position-brand">{item.brand.replace("Contoh ", "")}</span><span className="warehouse-position-qty">B {formatNumber(item.bottom_qty)}<br />T {formatNumber(item.top_qty)}</span>
-                    </button>)}
+                    {areaItems.map((item) => <WarehousePositionCard
+                      key={item.item_id}
+                      item={item}
+                      highlighted={highlightedItems.has(item.item_id)}
+                      onSelect={() => setSelectedItem(item)}
+                    />)}
                   </div> : <div className="warehouse-area-block" />}
                 </div>;
               })}
@@ -214,6 +252,8 @@ export default function MiniMap() {
       </div>
 
       <div className="mini-map-zoom-controls" aria-label="Kontrol zoom peta">
+        <button type="button" onClick={resetMapView} aria-label="Kembali ke tampilan awal"><LocateFixed size={19} /></button>
+        <span className="mini-map-control-divider" />
         <button type="button" onClick={() => zoomAtCenter(1.2)} aria-label="Perbesar peta"><Plus size={20} /></button>
         <span aria-live="polite">{Math.round(zoom * 100)}%</span>
         <button type="button" onClick={() => zoomAtCenter(1 / 1.2)} aria-label="Perkecil peta"><Minus size={20} /></button>
@@ -222,6 +262,7 @@ export default function MiniMap() {
       {selectedItem && <div className="mini-map-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedItem(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="mini-map-item-title" className="mini-map-dialog">
           <header className="mini-map-dialog-header">
+            <span className="mini-map-dialog-grab" aria-hidden="true" />
             <div><p className="mini-map-dialog-eyebrow">AREA {selectedItem.location_code} · {selectedItem.storage_position}</p><h2 id="mini-map-item-title">{selectedItem.brand}</h2></div>
             <button type="button" onClick={() => setSelectedItem(null)} aria-label="Tutup detail"><X size={19} /></button>
           </header>
@@ -238,17 +279,27 @@ export default function MiniMap() {
 
       <style>{`
         .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f2f4f2; color: #171b19; }
-        .mini-map-search { position: absolute; z-index: 20; top: max(12px, env(safe-area-inset-top)); left: 50%; display: flex; width: min(560px, calc(100% - 28px)); height: 52px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 0 16px; border: 1px solid #e1e5e1; border-radius: 28px; background: white; box-shadow: 0 3px 12px #00000022; }
+        .mini-map-search-dock { position: absolute; z-index: 30; top: max(12px, env(safe-area-inset-top)); left: 50%; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); }
+        .mini-map-search { display: flex; width: 100%; height: 56px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #e1e5e1; border-radius: 16px; background: white; box-shadow: 0 3px 14px #00000024; }
         .mini-map-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
-        .mini-map-search button, .mini-map-dialog-header button { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; color: #5b625d; }
+        .mini-map-search button, .mini-map-dialog-header button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #5b625d; }
         .mini-map-search button:hover, .mini-map-dialog-header button:hover { background: #f0f2f0; }
+        .mini-map-search-results { max-height: min(52vh, 420px); overflow-y: auto; margin-top: 8px; padding: 4px 0; border: 1px solid #e1e5e1; border-radius: 16px; background: white; box-shadow: 0 8px 24px #00000024; }
+        .mini-map-search-results-count { padding: 8px 14px 6px; color: #667168; font-size: 11px; font-weight: 700; }
+        .mini-map-search-result { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 14px; text-align: left; }
+        .mini-map-search-result:hover, .mini-map-search-result:focus-visible { background: #f3f7ef; outline: none; }
+        .mini-map-search-result-icon { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #eff7e8; color: #426f21; }
+        .mini-map-search-result-copy { display: grid; min-width: 0; gap: 2px; }
+        .mini-map-search-result-copy strong { overflow: hidden; color: #202820; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+        .mini-map-search-result-copy > span { color: #68736a; font-size: 11px; }
         .mini-map-viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 82px 12px 24px; touch-action: none; }
         .warehouse-map-frame { position: relative; margin: 0 auto; }
         .warehouse-layout { width: min(1200px, calc(100vw - 24px)); min-width: 760px; transform-origin: top left; }
-        .mini-map-zoom-controls { position: absolute; z-index: 20; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 2px; padding: 4px; border: 1px solid #dce2dd; border-radius: 12px; background: white; box-shadow: 0 3px 12px #00000024; }
-        .mini-map-zoom-controls button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 8px; color: #26342a; }
+        .mini-map-zoom-controls { position: absolute; z-index: 20; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 2px; padding: 5px; border: 1px solid #dce2dd; border-radius: 16px; background: white; box-shadow: 0 4px 16px #00000026; }
+        .mini-map-zoom-controls button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 10px; color: #26342a; }
         .mini-map-zoom-controls button:hover { background: #f0f4f0; }
         .mini-map-zoom-controls span { color: #667168; font-size: 10px; font-weight: 700; }
+        .mini-map-control-divider { width: 28px; height: 1px; background: #e5e9e5; }
         .warehouse-top { display: grid; grid-template-columns: 220px minmax(0, 1fr) 220px; gap: 18px; min-height: 112px; align-items: start; }
         .warehouse-tps { justify-self: center; margin-top: 42px; width: 128px; padding: 23px 12px; border-radius: 28px; background: #ef1010; color: white; text-align: center; font-weight: 800; letter-spacing: .08em; }
         .warehouse-sortir { justify-self: center; width: 205px; padding: 25px 12px; border-radius: 34px; background: #13b8d0; color: #07313a; text-align: center; font-weight: 700; }
@@ -271,18 +322,27 @@ export default function MiniMap() {
         .warehouse-area-highlight .warehouse-area-block { background: #b8e982; box-shadow: inset 0 0 0 2px #5b941e; }
         .warehouse-position-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 5px; width: 100%; min-width: 0; min-height: 45px; padding: 5px; background: #c8d1d9; }
         .warehouse-position-grid-single { grid-template-columns: minmax(0, 1fr); }
-        .warehouse-position-card { display: grid; width: 100%; min-width: 0; min-height: 32px; align-content: center; gap: 2px; overflow: hidden; padding: 2px; border: 1px solid #d9e1e7; border-radius: 6px; background: white; text-align: left; box-shadow: 0 1px 2px #00000012; }
-        .warehouse-position-card:hover, .warehouse-position-highlight { border-color: #5b941e; background: #f4faec; box-shadow: inset 0 0 0 2px #80d927; }
-        .warehouse-position-brand { justify-self: center; align-self: center; width: max-content; color: #26352a; font-size: calc(7px * var(--map-label-scale) / var(--map-zoom)); font-weight: 800; line-height: 1.1; white-space: nowrap; writing-mode: horizontal-tb; transform: rotate(90deg); }
-        .warehouse-position-qty { color: #35443a; font-size: calc(4.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 700; line-height: 1.1; white-space: nowrap; writing-mode: horizontal-tb; }
+        .warehouse-position-card { display: grid; width: 100%; min-width: 0; min-height: 32px; align-content: center; gap: 2px; overflow: hidden; padding: 3px 2px; border: 1px solid #d5ded6; border-top: 2px solid #80d927; border-radius: 5px; background: linear-gradient(180deg, #fff 0%, #f8fbf7 100%); text-align: center; box-shadow: 0 1px 3px #20352218; transition: border-color .15s, background-color .15s, box-shadow .15s; cursor: pointer; }
+        .warehouse-position-card-empty { border-top-color: #aab5ac; background: #f3f5f3; }
+        .warehouse-position-card-empty .warehouse-position-qty-row { background: #e9ede9; color: #68736a; }
+        .warehouse-position-card:hover, .warehouse-position-highlight { border-color: #5b941e; background: #f4faec; box-shadow: inset 0 0 0 1px #80d927, 0 2px 5px #20352220; }
+        .warehouse-position-card:focus-visible { outline: 2px solid #426f21; outline-offset: 1px; }
+        .warehouse-position-label { display: block; min-width: 0; overflow: hidden; color: #26352a; font-size: calc(6.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 800; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+        .warehouse-position-qty { display: grid; min-width: 0; gap: 1px; color: #35443a; font-size: calc(5.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 700; line-height: 1.1; }
+        .warehouse-position-qty-row { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 2px; overflow: hidden; padding: 1px 2px; border-radius: 3px; white-space: nowrap; }
+        .warehouse-position-bottom { background: #edf3f8; color: #355a78; }
+        .warehouse-position-top { background: #eff7e8; color: #426f21; }
+        .warehouse-position-qty-type { flex: 0 0 auto; font-size: .9em; font-weight: 900; }
+        .warehouse-position-qty-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .warehouse-corridor { position: relative; min-height: 100%; background: #04be69; }
         .warehouse-corridor span { position: sticky; top: 50%; display: flex; align-items: center; gap: 5px; padding: 8px 2px; color: #064c31; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); }
         .warehouse-temp-zone { position: relative; align-self: start; margin-top: 56px; }
         .warehouse-temp-area { display: grid; min-height: 160px; place-content: center; background: #c8d1d9; color: #34414a; font-size: 12px; line-height: 1.35; text-align: center; }
         .warehouse-temp-walkway { position: absolute; top: 100%; right: 0; left: -33px; height: 14px; background: #04be69; }
-        .mini-map-dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 16px; background: #111a16a8; }
+        .mini-map-dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 16px; background: #111a165c; }
         .mini-map-dialog { width: min(360px, 100%); overflow: hidden; border-radius: 18px; background: white; box-shadow: 0 16px 48px #00000038; }
-        .mini-map-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 18px 18px 14px; border-bottom: 1px solid #edf0ed; }
+        .mini-map-dialog-header { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 22px 18px 14px; border-bottom: 1px solid #edf0ed; }
+        .mini-map-dialog-grab { position: absolute; top: 8px; left: 50%; width: 34px; height: 4px; transform: translateX(-50%); border-radius: 5px; background: #d6ddd6; }
         .mini-map-dialog-eyebrow { color: #657267; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
         .mini-map-dialog-header h2 { margin-top: 5px; font-size: 19px; font-weight: 800; }
         .mini-map-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px 18px; }
@@ -303,6 +363,8 @@ export default function MiniMap() {
           .warehouse-area { grid-template-columns: 34px minmax(0, 1fr); gap: 5px; }
           .warehouse-corridor span { font-size: 8px; }
           .warehouse-position-card { padding: 2px; }
+          .mini-map-dialog-backdrop { align-items: end; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); }
+          .mini-map-dialog { width: 100%; max-height: 76vh; overflow-y: auto; border-radius: 22px 22px 16px 16px; padding-bottom: env(safe-area-inset-bottom); }
         }
       `}</style>
     </main>
@@ -311,4 +373,29 @@ export default function MiniMap() {
 
 function Detail({ label, value }) {
   return <div className="mini-map-detail"><p className="mini-map-detail-label">{label}</p><p className="mini-map-detail-value">{value}</p></div>;
+}
+
+function WarehousePositionCard({ item, highlighted, onSelect }) {
+  const hasStock = Number(item.bottom_qty) > 0 || Number(item.top_qty) > 0;
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`warehouse-position-card ${hasStock ? "" : "warehouse-position-card-empty"} ${highlighted ? "warehouse-position-highlight" : ""}`}
+      aria-label={`${item.brand}, BOTTOM ${formatNumber(item.bottom_qty)}, TOP ${formatNumber(item.top_qty)}. Buka detail`}
+    >
+      <span className="warehouse-position-label">{item.size} · {formatNumber(item.gsm)}g</span>
+      <span className="warehouse-position-qty">
+        <span className="warehouse-position-qty-row warehouse-position-bottom">
+          <span className="warehouse-position-qty-type">B</span>
+          <span className="warehouse-position-qty-value">{formatNumber(item.bottom_qty)}</span>
+        </span>
+        <span className="warehouse-position-qty-row warehouse-position-top">
+          <span className="warehouse-position-qty-type">T</span>
+          <span className="warehouse-position-qty-value">{formatNumber(item.top_qty)}</span>
+        </span>
+      </span>
+    </button>
+  );
 }
