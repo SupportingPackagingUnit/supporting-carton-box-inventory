@@ -132,13 +132,9 @@ export default function MiniMap() {
       viewport.scrollTop = gesture.mapY * nextZoom - y;
     }
   };
-  const searchResults = useMemo(
-    () => previewRows.filter((item) => matchesSearch(item, search)),
-    [search],
-  );
   const highlightedItems = useMemo(
-    () => new Set(searchResults.map((item) => item.item_id)),
-    [searchResults],
+    () => new Set(previewRows.filter((item) => matchesSearch(item, search)).map((item) => item.item_id)),
+    [search],
   );
 
   const resetMapView = () => {
@@ -153,42 +149,17 @@ export default function MiniMap() {
 
   return (
     <main className="mini-map-screen">
-      <div className="mini-map-search-dock">
-        <label className="mini-map-search">
-          <Search size={20} className="shrink-0 text-gray-500" />
-          <input
-            autoComplete="off"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari brand, ukuran, GSM, atau lokasi"
-            aria-label="Cari brand, ukuran, GSM, atau lokasi"
-          />
-          {search && <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian"><X size={18} /></button>}
-        </label>
-        {search.trim() && !selectedItem && (
-          <div className="mini-map-search-results" aria-label="Hasil pencarian" aria-live="polite">
-            <p className="mini-map-search-results-count">
-              {searchResults.length
-                ? `${searchResults.length} posisi ditemukan`
-                : "Barang atau lokasi tidak ditemukan"}
-            </p>
-            {searchResults.map((item) => (
-              <button
-                key={item.item_id}
-                type="button"
-                className="mini-map-search-result"
-                onClick={() => setSelectedItem(item)}
-              >
-                <span className="mini-map-search-result-icon"><MapPin size={16} /></span>
-                <span className="mini-map-search-result-copy">
-                  <strong>{item.brand}</strong>
-                  <span>{item.size} · GSM {formatNumber(item.gsm)} · {item.location_code}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <label className="mini-map-search">
+        <Search size={19} className="shrink-0 text-gray-500" />
+        <input
+          autoComplete="off"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Cari barang atau area"
+          aria-label="Cari barang atau area"
+        />
+        {search && <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian"><X size={18} /></button>}
+      </label>
 
       <div ref={viewportRef} className="mini-map-viewport" aria-label="Denah gudang mini map" onWheel={onMapWheel} onTouchStart={onMapTouchStart} onTouchMove={onMapTouchMove} onTouchEnd={() => { pinchRef.current = null; }} onTouchCancel={() => { pinchRef.current = null; }}>
         <div className="warehouse-map-frame" style={{ width: layoutSize.width ? `${layoutSize.width * zoom}px` : `calc(min(1200px, 100vw - 24px) * ${zoom})`, minWidth: `calc(760px * ${zoom})`, height: layoutSize.height ? `${layoutSize.height * zoom}px` : undefined }}>
@@ -278,67 +249,62 @@ export default function MiniMap() {
       </div>}
 
       <style>{`
-        .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f2f4f2; color: #171b19; }
-        .mini-map-search-dock { position: absolute; z-index: 30; top: max(12px, env(safe-area-inset-top)); left: 50%; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); }
-        .mini-map-search { display: flex; width: 100%; height: 56px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #e1e5e1; border-radius: 16px; background: white; box-shadow: 0 3px 14px #00000024; }
+        .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f5f7f4; color: #242824; }
+        .mini-map-search { position: absolute; z-index: 20; top: max(12px, env(safe-area-inset-top)); left: 50%; display: flex; width: min(560px, calc(100% - 28px)); height: 52px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 0 16px; border: 1px solid #e3e8e2; border-radius: 18px; background: white; box-shadow: 0 3px 12px #20352218; }
         .mini-map-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
-        .mini-map-search button, .mini-map-dialog-header button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #5b625d; }
+        .mini-map-search button { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; color: #5b625d; }
+        .mini-map-dialog-header button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #5b625d; }
         .mini-map-search button:hover, .mini-map-dialog-header button:hover { background: #f0f2f0; }
-        .mini-map-search-results { max-height: min(52vh, 420px); overflow-y: auto; margin-top: 8px; padding: 4px 0; border: 1px solid #e1e5e1; border-radius: 16px; background: white; box-shadow: 0 8px 24px #00000024; }
-        .mini-map-search-results-count { padding: 8px 14px 6px; color: #667168; font-size: 11px; font-weight: 700; }
-        .mini-map-search-result { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 14px; text-align: left; }
-        .mini-map-search-result:hover, .mini-map-search-result:focus-visible { background: #f3f7ef; outline: none; }
-        .mini-map-search-result-icon { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #eff7e8; color: #426f21; }
-        .mini-map-search-result-copy { display: grid; min-width: 0; gap: 2px; }
-        .mini-map-search-result-copy strong { overflow: hidden; color: #202820; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-        .mini-map-search-result-copy > span { color: #68736a; font-size: 11px; }
+        .mini-map-search:focus-within { border-color: #9cbe80; box-shadow: 0 0 0 3px #79b94720, 0 3px 12px #20352218; }
         .mini-map-viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 82px 12px 24px; touch-action: none; }
         .warehouse-map-frame { position: relative; margin: 0 auto; }
-        .warehouse-layout { width: min(1200px, calc(100vw - 24px)); min-width: 760px; transform-origin: top left; }
-        .mini-map-zoom-controls { position: absolute; z-index: 20; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 2px; padding: 5px; border: 1px solid #dce2dd; border-radius: 16px; background: white; box-shadow: 0 4px 16px #00000026; }
-        .mini-map-zoom-controls button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 10px; color: #26342a; }
+        .warehouse-layout { width: min(1200px, calc(100vw - 24px)); min-width: 760px; transform-origin: top left; border-radius: 18px; background: #fbfcfa; box-shadow: 0 3px 12px #2035220c; }
+        .mini-map-zoom-controls { position: absolute; z-index: 20; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 2px; padding: 6px; border: 1px solid #e0e5df; border-radius: 14px; background: white; box-shadow: 0 4px 14px #20352220; }
+        .mini-map-zoom-controls button { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 9px; color: #405344; }
         .mini-map-zoom-controls button:hover { background: #f0f4f0; }
-        .mini-map-zoom-controls span { color: #667168; font-size: 10px; font-weight: 700; }
-        .mini-map-control-divider { width: 28px; height: 1px; background: #e5e9e5; }
+        .mini-map-zoom-controls span { color: #707970; font-size: 10px; font-weight: 750; }
+        .mini-map-control-divider { width: 28px; height: 1px; background: #e7ebe6; }
         .warehouse-top { display: grid; grid-template-columns: 220px minmax(0, 1fr) 220px; gap: 18px; min-height: 112px; align-items: start; }
-        .warehouse-tps { justify-self: center; margin-top: 42px; width: 128px; padding: 23px 12px; border-radius: 28px; background: #ef1010; color: white; text-align: center; font-weight: 800; letter-spacing: .08em; }
-        .warehouse-sortir { justify-self: center; width: 205px; padding: 25px 12px; border-radius: 34px; background: #13b8d0; color: #07313a; text-align: center; font-weight: 700; }
+        .warehouse-tps { justify-self: center; margin-top: 42px; width: 128px; padding: 23px 12px; border-radius: 28px; background: #fff0ed; color: #a54b40; text-align: center; font-weight: 800; letter-spacing: .08em; }
+        .warehouse-sortir { justify-self: center; width: 205px; padding: 25px 12px; border-radius: 34px; background: #e6f2f1; color: #365e5b; text-align: center; font-weight: 700; }
         .warehouse-facilities { display: grid; justify-items: stretch; gap: 7px; }
         .facility-row { position: relative; display: flex; justify-content: flex-end; gap: 4px; padding-bottom: 24px; }
-        .facility-pill { border-radius: 28px; background: #12b9d1; padding: 10px 12px; color: #07313a; text-align: center; font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .facility-pill { border-radius: 28px; background: #e6f2f1; padding: 10px 12px; color: #365e5b; text-align: center; font-size: 11px; font-weight: 700; white-space: nowrap; }
         .warehouse-location-marker { position: absolute; top: 24px; left: 31%; z-index: 2; display: grid; width: 30px; height: 30px; place-items: start center; transform: translateX(-50%); color: #ed1c24; filter: drop-shadow(0 2px 2px #0003); }
         .warehouse-location-marker svg { stroke: white; }
-        .office-warehouse { background: #35a9eb; padding: 19px 10px; }
+        .office-warehouse { background: #eaf1f8; color: #46647e; padding: 19px 10px; }
         .warehouse-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 25px minmax(95px, .58fr) 25px 220px; gap: 8px; align-items: stretch; }
-        .warehouse-body::before { position: absolute; z-index: 1; top: -12px; right: auto; left: auto; grid-column: 2 / 5; width: auto; height: 12px; background: #04be69; content: ""; }
+        .warehouse-body::before { position: absolute; z-index: 1; top: -12px; right: auto; left: auto; grid-column: 2 / 5; width: auto; height: 12px; background: #dcefe1; content: ""; }
         .warehouse-area-list { display: grid; gap: 3px; }
         .warehouse-ll-list { display: grid; grid-template-rows: repeat(12, 45px); gap: 3px; align-items: stretch; }
         .warehouse-ll-area { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 6px; min-height: 45px; }
         .warehouse-area { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; align-items: stretch; width: 100%; min-height: 45px; }
         .warehouse-area-j5 { grid-template-columns: 40px minmax(0, 1fr); }
         .warehouse-area-paired-ll { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; align-items: stretch; min-width: 0; }
-        .warehouse-area-code { align-self: center; color: #1f2937; font-size: 14px; font-weight: 650; text-align: right; }
-        .warehouse-area-block { min-height: 45px; background: #c8d1d9; transition: background-color .15s, box-shadow .15s; }
-        .warehouse-area-highlight .warehouse-area-block { background: #b8e982; box-shadow: inset 0 0 0 2px #5b941e; }
-        .warehouse-position-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 5px; width: 100%; min-width: 0; min-height: 45px; padding: 5px; background: #c8d1d9; }
+        .warehouse-area-code { align-self: center; color: #58625a; font-size: 14px; font-weight: 700; text-align: right; }
+        .warehouse-area-block { min-height: 45px; border-radius: 7px; background: #e7ebe7; transition: background-color .15s, box-shadow .15s; }
+        .warehouse-area-highlight .warehouse-area-block { background: #e4f2d8; box-shadow: inset 0 0 0 2px #79b947; }
+        .warehouse-position-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 5px; width: 100%; min-width: 0; min-height: 45px; padding: 5px; border-radius: 8px; background: #e7ebe7; }
         .warehouse-position-grid-single { grid-template-columns: minmax(0, 1fr); }
-        .warehouse-position-card { display: grid; width: 100%; min-width: 0; min-height: 32px; align-content: center; gap: 2px; overflow: hidden; padding: 3px 2px; border: 1px solid #d5ded6; border-top: 2px solid #80d927; border-radius: 5px; background: linear-gradient(180deg, #fff 0%, #f8fbf7 100%); text-align: center; box-shadow: 0 1px 3px #20352218; transition: border-color .15s, background-color .15s, box-shadow .15s; cursor: pointer; }
-        .warehouse-position-card-empty { border-top-color: #aab5ac; background: #f3f5f3; }
+        .warehouse-position-card { display: grid; width: 100%; min-width: 0; min-height: 32px; align-content: center; gap: 2px; overflow: hidden; padding: 3px 2px; border: 1px solid #dfe5de; border-top: 2px solid #aeb8af; border-radius: 5px; background: #fff; text-align: center; box-shadow: 0 1px 3px #20352212; transition: transform .15s, border-color .15s, background-color .15s, box-shadow .15s; cursor: pointer; }
+        .warehouse-position-card-empty { border-top-color: #aeb8af; background: #f4f6f3; }
         .warehouse-position-card-empty .warehouse-position-qty-row { background: #e9ede9; color: #68736a; }
         .warehouse-position-card:hover, .warehouse-position-highlight { border-color: #5b941e; background: #f4faec; box-shadow: inset 0 0 0 1px #80d927, 0 2px 5px #20352220; }
+        .warehouse-position-highlight { position: relative; z-index: 3; width: clamp(76px, 11vw, 112px); min-height: 46px; gap: 3px; transform: scale(1.08); }
         .warehouse-position-card:focus-visible { outline: 2px solid #426f21; outline-offset: 1px; }
+        .warehouse-position-brand { display: block; min-width: 0; overflow: hidden; color: #274321; font-size: calc(8px * var(--map-label-scale) / var(--map-zoom)); font-weight: 900; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
         .warehouse-position-label { display: block; min-width: 0; overflow: hidden; color: #26352a; font-size: calc(6.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 800; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
-        .warehouse-position-qty { display: grid; min-width: 0; gap: 1px; color: #35443a; font-size: calc(5.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 700; line-height: 1.1; }
+        .warehouse-position-qty { display: grid; min-width: 0; gap: 1px; color: #35443a; font-size: calc(5.5px * var(--map-label-scale) / var(--map-zoom)); font-weight: 750; line-height: 1.1; }
         .warehouse-position-qty-row { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 2px; overflow: hidden; padding: 1px 2px; border-radius: 3px; white-space: nowrap; }
-        .warehouse-position-bottom { background: #edf3f8; color: #355a78; }
+        .warehouse-position-bottom { background: #edf3f8; color: #46647e; }
         .warehouse-position-top { background: #eff7e8; color: #426f21; }
         .warehouse-position-qty-type { flex: 0 0 auto; font-size: .9em; font-weight: 900; }
         .warehouse-position-qty-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-        .warehouse-corridor { position: relative; min-height: 100%; background: #04be69; }
-        .warehouse-corridor span { position: sticky; top: 50%; display: flex; align-items: center; gap: 5px; padding: 8px 2px; color: #064c31; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); }
+        .warehouse-corridor { position: relative; min-height: 100%; background: #dcefe1; }
+        .warehouse-corridor span { position: sticky; top: 50%; display: flex; align-items: center; gap: 5px; padding: 8px 2px; color: #4a7754; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); }
         .warehouse-temp-zone { position: relative; align-self: start; margin-top: 56px; }
-        .warehouse-temp-area { display: grid; min-height: 160px; place-content: center; background: #c8d1d9; color: #34414a; font-size: 12px; line-height: 1.35; text-align: center; }
-        .warehouse-temp-walkway { position: absolute; top: 100%; right: 0; left: -33px; height: 14px; background: #04be69; }
+        .warehouse-temp-area { display: grid; min-height: 160px; place-content: center; border: 1px dashed #c5cec5; border-radius: 8px; background: #f0f2ef; color: #788078; font-size: 12px; font-weight: 750; line-height: 1.35; text-align: center; }
+        .warehouse-temp-walkway { position: absolute; top: 100%; right: 0; left: -33px; height: 14px; background: #dcefe1; }
         .mini-map-dialog-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 16px; background: #111a165c; }
         .mini-map-dialog { width: min(360px, 100%); overflow: hidden; border-radius: 18px; background: white; box-shadow: 0 16px 48px #00000038; }
         .mini-map-dialog-header { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 22px 18px 14px; border-bottom: 1px solid #edf0ed; }
@@ -385,6 +351,7 @@ function WarehousePositionCard({ item, highlighted, onSelect }) {
       className={`warehouse-position-card ${hasStock ? "" : "warehouse-position-card-empty"} ${highlighted ? "warehouse-position-highlight" : ""}`}
       aria-label={`${item.brand}, BOTTOM ${formatNumber(item.bottom_qty)}, TOP ${formatNumber(item.top_qty)}. Buka detail`}
     >
+      {highlighted && <span className="warehouse-position-brand">{item.brand}</span>}
       <span className="warehouse-position-label">{item.size} · {formatNumber(item.gsm)}g</span>
       <span className="warehouse-position-qty">
         <span className="warehouse-position-qty-row warehouse-position-bottom">
