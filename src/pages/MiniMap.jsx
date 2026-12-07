@@ -54,6 +54,14 @@ export default function MiniMap() {
   const clampZoom = (value) => Math.min(8, Math.max(0.25, value));
 
   useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Supporting Mini Map";
+    return () => {
+      document.title = previousTitle;
+    };
+  }, []);
+
+  useEffect(() => {
     const layout = layoutRef.current;
     if (!layout) return undefined;
     const observer = new ResizeObserver(([entry]) => {
@@ -149,6 +157,7 @@ export default function MiniMap() {
 
   return (
     <main className="mini-map-screen">
+      <h1 className="mini-map-title">Supporting Mini Map</h1>
       <label className="mini-map-search">
         <Search size={19} className="shrink-0 text-gray-500" />
         <input
@@ -249,9 +258,14 @@ export default function MiniMap() {
       </div>}
 
       <style>{`
-        .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f5f7f4; color: #242824; }
-        .mini-map-search { position: absolute; z-index: 20; top: max(12px, env(safe-area-inset-top)); left: 50%; display: flex; width: min(560px, calc(100% - 28px)); height: 52px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 0 16px; border: 1px solid #e3e8e2; border-radius: 18px; background: white; box-shadow: 0 3px 12px #20352218; }
-        .mini-map-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
+        .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f5f7f4; color: #242824; color-scheme: light; }
+        .mini-map-title { position: absolute; z-index: 20; top: max(68px, calc(env(safe-area-inset-top) + 68px)); left: max(14px, env(safe-area-inset-left)); margin: 0; padding: 6px 10px; border: 1px solid #e3e8e2; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px #20352218; color: #405344; font-size: 11px; font-weight: 750; line-height: 1.2; text-transform: none; white-space: nowrap; pointer-events: none; }
+        .mini-map-search { position: absolute; z-index: 20; top: max(12px, env(safe-area-inset-top)); left: 50%; display: flex; width: min(560px, calc(100% - 28px)); height: 52px; transform: translateX(-50%); align-items: center; gap: 12px; padding: 0 16px; border: 1px solid #e3e8e2; border-radius: 18px; background: #fff; box-shadow: 0 3px 12px #20352218; color: #242824; color-scheme: light; }
+        .mini-map-search .text-gray-500 { color: #677168; }
+        .mini-map-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: #242824; font-size: 15px; }
+        .mini-map-screen .mini-map-search input:not([type="checkbox"]) { background-color: transparent; background-image: none; border-color: transparent; box-shadow: none; color: #242824; color-scheme: light; -webkit-text-fill-color: #242824; }
+        .mini-map-screen .mini-map-search input:not([type="checkbox"]):focus { background-color: transparent; background-image: none; border-color: transparent; box-shadow: none; }
+        .mini-map-screen .mini-map-search input:not([type="checkbox"])::placeholder { color: #767f77; opacity: 1; }
         .mini-map-search button { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; color: #5b625d; }
         .mini-map-dialog-header button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #5b625d; }
         .mini-map-search button:hover, .mini-map-dialog-header button:hover { background: #f0f2f0; }
