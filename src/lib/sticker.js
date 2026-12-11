@@ -104,7 +104,19 @@ export function drawSticker(canvas, { title, bottom, top, qrText, footer }) {
  * Ubah canvas menjadi perintah ESC/POS raster (GS v 0), dipecah per blok baris
  * supaya buffer printer murah tidak penuh.
  */
-export function canvasToEscPos(canvas, { rowsPerChunk = 24, feedLines = 4 } = {}) {
+export const PRINT_SPEEDS = {
+  normal: { label: "Normal", rowsPerChunk: 24, delayMs: 30 },
+  pelan: { label: "Pelan", rowsPerChunk: 8, delayMs: 70 },
+  sangatPelan: {
+    label: "Sangat pelan (hemat daya)",
+    rowsPerChunk: 4,
+    delayMs: 110,
+    // ESC 7 n1 n2 n3: batasi titik yang dipanaskan bersamaan supaya arus puncak kecil.
+    heating: [1, 80, 6],
+  },
+};
+
+export function canvasToEscPos(canvas, { rowsPerChunk = 24, feedLines = 4, heating = null } = {}) {
   const ctx = canvas.getContext("2d");
   const { width, height } = canvas;
   const bytesPerRow = Math.ceil(width / 8);
@@ -112,6 +124,7 @@ export function canvasToEscPos(canvas, { rowsPerChunk = 24, feedLines = 4 } = {}
 
   const chunks = [];
   chunks.push(new Uint8Array([0x1b, 0x40])); // ESC @ (reset)
+  if (heating) chunks.push(new Uint8Array([0x1b, 0x37, ...heating])); // ESC 7 (pengaturan pemanasan)
 
   for (let startRow = 0; startRow < height; startRow += rowsPerChunk) {
     const rows = Math.min(rowsPerChunk, height - startRow);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Printer, Bluetooth, Unplug, Type } from "lucide-react";
-import { buildStickerTitle, canvasToEscPos, drawSticker } from "../lib/sticker";
+import { PRINT_SPEEDS, buildStickerTitle, canvasToEscPos, drawSticker } from "../lib/sticker";
 import {
   choosePrinter,
   disconnectPrinter,
@@ -24,6 +24,7 @@ export default function PrintTest() {
     top: "2",
     itemId: "1",
   });
+  const [speed, setSpeed] = useState("pelan");
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -81,7 +82,8 @@ export default function PrintTest() {
 
   const handlePrintSticker = () =>
     run(async () => {
-      await sendToPrinter(canvasToEscPos(canvasRef.current));
+      const preset = PRINT_SPEEDS[speed];
+      await sendToPrinter(canvasToEscPos(canvasRef.current, preset), { delayMs: preset.delayMs });
     }, "Stiker terkirim. Cek hasil cetak dan coba scan QR-nya.");
 
   return (
@@ -127,6 +129,17 @@ export default function PrintTest() {
             </button>
           )}
         </div>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">Kecepatan cetak</span>
+          <select className={inputClass} value={speed} onChange={(event) => setSpeed(event.target.value)}>
+            {Object.entries(PRINT_SPEEDS).map(([key, preset]) => (
+              <option key={key} value={key}>{preset.label}</option>
+            ))}
+          </select>
+          <span className="block text-xs text-gray-500">
+            Jika printer mati di tengah cetak, pilih yang lebih pelan.
+          </span>
+        </label>
         <button type="button" onClick={handlePrintText} disabled={busy || !connected} className="flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
           <Type size={16} /> 1. Cetak teks tes
         </button>
