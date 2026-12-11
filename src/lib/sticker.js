@@ -44,8 +44,9 @@ export function drawSticker(canvas, { title, bottom, top, qrText, footer }) {
   qr.addData(qrText || "-");
   qr.make();
   const modules = qr.getModuleCount();
-  const quiet = 4;
-  const scale = Math.max(1, Math.floor(220 / (modules + quiet * 2)));
+  // QR dibuat selebar mungkin (lebar kertas penuh, sisakan zona putih 2 modul).
+  const quiet = 2;
+  const scale = Math.max(1, Math.floor(PRINT_WIDTH / (modules + quiet * 2)));
   const qrSize = (modules + quiet * 2) * scale;
 
   const titleHeight = titleLines.length * 36;
