@@ -12,6 +12,7 @@ import {
   PackagePlus,
   AlertCircle,
   CheckCircle2,
+  Printer,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
@@ -19,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
 import NumericInput from "../components/NumericInput";
+import StickerPrintDialog from "../components/StickerPrintDialog";
 
 const initialForm = {
   item_id: "",
@@ -71,6 +73,7 @@ export default function StockIn() {
   const [searchHistory, setSearchHistory] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState({ type: "", message: "" });
+  const [stickerJob, setStickerJob] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -326,6 +329,16 @@ export default function StockIn() {
       }
 
       if (result.error) throw result.error;
+
+      const savedItem = itemMap.get(String(form.item_id));
+      if (!editingId && savedItem) {
+        setStickerJob({
+          item: savedItem,
+          bottom: bottomQty,
+          top: topQty,
+          heading: "Stock In tersimpan. Cetak stiker untuk barang ini.",
+        });
+      }
 
       setNotice({
         type: "success",
@@ -843,6 +856,21 @@ export default function StockIn() {
                       <td className="px-4 py-3">
                         {isPosted ? (
                           <div className="flex items-center justify-center gap-1">
+                            {item && (
+                              <button
+                                type="button"
+                                onClick={() => setStickerJob({
+                                  item,
+                                  bottom: transaction.bottom_qty,
+                                  top: transaction.top_qty,
+                                  heading: `Cetak ulang ${transaction.transaction_no}`,
+                                })}
+                                title="Cetak stiker"
+                                className="rounded-lg p-2 text-gray-700 hover:bg-gray-100"
+                              >
+                                <Printer size={17} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => startEdit(transaction)}
@@ -941,6 +969,9 @@ export default function StockIn() {
             </div>
           </div>
         </div>
+      )}
+      {stickerJob && (
+        <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />
       )}
     </div>
   );
