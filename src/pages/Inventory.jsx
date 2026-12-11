@@ -24,6 +24,7 @@ import {
   Info,
   CheckCircle2,
   Printer,
+  QrCode,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
@@ -1657,6 +1658,15 @@ export default function Inventory() {
       {!isForkliftOperator && <div className="fixed bottom-5 right-5 z-30 flex flex-col gap-3 sm:bottom-7 sm:right-7">
         <button
           type="button"
+          onClick={() => navigate("/scan")}
+          aria-label="Buka Scan QR"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#D4A017] px-5 text-sm font-semibold text-[#2B2005] shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#C29113] hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D4A017]/40"
+        >
+          <QrCode size={19} />
+          Scan
+        </button>
+        <button
+          type="button"
           onClick={() => navigate("/stock-in")}
           aria-label="Buka halaman Stok In"
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#80D927] px-5 text-sm font-semibold text-[#17220C] shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#70C21F] hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#80D927]/40"
@@ -1668,7 +1678,7 @@ export default function Inventory() {
           type="button"
           onClick={() => navigate("/stock-out")}
           aria-label="Buka halaman Stok Out"
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#171B19] px-5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-gray-800 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gray-500/40"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-red-600 px-5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-red-700 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/40"
         >
           <PackageMinus size={19} />
           Stok Out
