@@ -118,6 +118,7 @@ export default function Inventory() {
   const [sizeFilter, setSizeFilter] = useState("");
   const [gsmFilter, setGsmFilter] = useState("");
   const [stockFilter, setStockFilter] = useState("all");
+  const [locationFilter, setLocationFilter] = useState("");
 
   const [selectedItem, setSelectedItem] = useState(null);
   const [stickerJob, setStickerJob] = useState(null);
@@ -389,7 +390,21 @@ export default function Inventory() {
 
   // Search dan filter dashboard.
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+    // Saat filter lokasi dipilih, angka Bottom/Top/Complete Sets di daftar
+    // menjadi saldo item di lokasi tersebut.
+    const scopedItems = locationFilter
+      ? items.map((item) => {
+          const location = item.locations.find((entry) => String(entry.id) === locationFilter);
+          return {
+            ...item,
+            bottom: location?.bottom || 0,
+            top: location?.top || 0,
+            completeSets: location?.completeSets || 0,
+          };
+        })
+      : items;
+
+    return scopedItems.filter((item) => {
       const matchesSearchQuery = matchesSearch([
         item.brand,
         item.size,
@@ -421,6 +436,8 @@ export default function Inventory() {
         matchesStock = item.completeSets > 0;
       } else if (stockFilter === "empty") {
         matchesStock = item.bottom === 0 && item.top === 0;
+      } else if (locationFilter) {
+        matchesStock = item.bottom > 0 || item.top > 0;
       }
 
       return (
@@ -438,6 +455,7 @@ export default function Inventory() {
     sizeFilter,
     gsmFilter,
     stockFilter,
+    locationFilter,
   ]);
 
   // Ringkasan seluruh item aktif.
@@ -463,6 +481,7 @@ export default function Inventory() {
     Boolean(brandFilter) ||
     Boolean(sizeFilter) ||
     Boolean(gsmFilter) ||
+    Boolean(locationFilter) ||
     stockFilter !== "all";
 
   const clearFilters = () => {
@@ -470,6 +489,7 @@ export default function Inventory() {
     setBrandFilter("");
     setSizeFilter("");
     setGsmFilter("");
+    setLocationFilter("");
     setStockFilter("all");
   };
 
@@ -880,7 +900,7 @@ export default function Inventory() {
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <select
               value={brandFilter}
               onChange={(event) => setBrandFilter(event.target.value)}
@@ -919,6 +939,20 @@ export default function Inventory() {
               {gsms.map((gsm) => (
                 <option key={gsm} value={gsm}>
                   {gsm} GSM
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={locationFilter}
+              onChange={(event) => setLocationFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="">Semua Lokasi</option>
+
+              {locations.map((location) => (
+                <option key={location.id} value={String(location.id)}>
+                  {location.code}{location.description ? ` - ${location.description}` : ""}
                 </option>
               ))}
             </select>

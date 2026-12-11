@@ -38,7 +38,7 @@ export default function NumericInput({
       ref={inputRef}
       type="text"
       inputMode={allowDecimal ? "decimal" : "numeric"}
-      value={focused ? rawValue : formatValue(rawValue, allowDecimal)}
+      value={focused && allowDecimal ? rawValue : formatValue(rawValue, allowDecimal)}
       onFocus={(event) => {
         setFocused(true);
         if (selectZeroOnFocus && Number(rawValue) === 0) {

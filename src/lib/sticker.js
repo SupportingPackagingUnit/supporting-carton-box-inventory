@@ -3,6 +3,13 @@ import qrcode from "qrcode-generator";
 // Lebar cetak printer thermal 58mm (RPP02N) = 384 titik.
 export const PRINT_WIDTH = 384;
 
+const qtyFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
+
+export function formatQty(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? qtyFormatter.format(number) : String(value ?? 0);
+}
+
 export function stickerQrText(itemId) {
   return `${window.location.origin}/scan?item=${encodeURIComponent(itemId)}`;
 }
@@ -81,9 +88,9 @@ export function drawSticker(canvas, { title, bottom, top, qrText, footer }) {
 
   ctx.textAlign = "left";
   ctx.font = "bold 36px sans-serif";
-  ctx.fillText(`Bottom : ${bottom ?? 0}`, margin + 4, y);
+  ctx.fillText(`Bottom : ${formatQty(bottom ?? 0)}`, margin + 4, y);
   y += 44;
-  ctx.fillText(`Top    : ${top ?? 0}`, margin + 4, y);
+  ctx.fillText(`Top    : ${formatQty(top ?? 0)}`, margin + 4, y);
   y += 44 + 8;
 
   const qrX = Math.floor((PRINT_WIDTH - qrSize) / 2);

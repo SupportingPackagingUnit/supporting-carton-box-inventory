@@ -362,10 +362,21 @@ export default function StockMovements() {
       </div>
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="grid grid-cols-3 border-b border-gray-200">
-          <button type="button" onClick={() => changeMode("machine_issue")} className={`flex items-center justify-center gap-2 px-2 py-3 text-xs font-semibold sm:text-sm ${mode === "machine_issue" ? "border-b-2 border-[#80D927] text-gray-900" : "text-gray-500"}`}><Send size={16} /> Kirim ke Mesin</button>
-          <button type="button" onClick={() => changeMode("machine_close")} className={`flex items-center justify-center gap-2 px-2 py-3 text-xs font-semibold sm:text-sm ${mode === "machine_close" ? "border-b-2 border-[#80D927] text-gray-900" : "text-gray-500"}`}><ClipboardCheck size={16} /> Hitung Sisa Harian</button>
-          <button type="button" onClick={() => changeMode("transfer")} className={`flex items-center justify-center gap-2 px-2 py-3 text-xs font-semibold sm:text-sm ${mode === "transfer" ? "border-b-2 border-[#80D927] text-gray-900" : "text-gray-500"}`}><ArrowLeftRight size={16} /> Pindah Lokasi</button>
+        <div className="grid grid-cols-3 gap-2 border-b border-gray-200 p-2">
+          {[
+            { key: "machine_issue", label: "Kirim ke Mesin", Icon: Send, active: "bg-blue-600 text-white border-blue-600", idle: "border-blue-300 bg-blue-50 text-blue-700" },
+            { key: "machine_close", label: "Hitung Sisa Harian", Icon: ClipboardCheck, active: "bg-orange-500 text-white border-orange-500", idle: "border-orange-300 bg-orange-50 text-orange-700" },
+            { key: "transfer", label: "Pindah Lokasi", Icon: ArrowLeftRight, active: "bg-purple-600 text-white border-purple-600", idle: "border-purple-300 bg-purple-50 text-purple-700" },
+          ].map(({ key, label, Icon, active, idle }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => changeMode(key)}
+              className={`flex items-center justify-center gap-2 rounded-lg border-2 px-2 py-3 text-xs font-bold sm:text-sm ${mode === key ? `${active} shadow-md` : idle}`}
+            >
+              <Icon size={16} /> {label}
+            </button>
+          ))}
         </div>
 
         {mode === "machine_close" ? <form onSubmit={closeMachineProductionDay} className="space-y-4 p-4 sm:p-5">
@@ -502,7 +513,7 @@ export default function StockMovements() {
             return <article key={movement.id} className="overflow-hidden rounded-lg border border-gray-200">
               <div className="flex flex-col gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3"><span className="rounded-lg bg-white p-2 text-[#426f21]">{isClose ? <ArrowDownLeft size={17} /> : isIssue ? <ArrowUpRight size={17} /> : <ArrowLeftRight size={17} />}</span><div>
-                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-900">{movement.movement_no}</span><span className="rounded-full bg-gray-200 px-2 py-0.5 text-[10px] font-semibold text-gray-700">{typeName}</span>{isIssue && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${movement.status === "open" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>{movement.status === "open" ? "Menunggu hitung harian" : movement.machine_daily_close_id ? "Sudah dihitung harian" : "Sudah ditutup"}</span>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-900">{movement.movement_no}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold text-white ${isIssue ? "bg-blue-600" : isClose ? "bg-orange-500" : "bg-purple-600"}`}>{typeName}</span>{isIssue && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${movement.status === "open" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>{movement.status === "open" ? "Menunggu hitung harian" : movement.machine_daily_close_id ? "Sudah dihitung harian" : "Sudah ditutup"}</span>}</div>
                   <p className="mt-1 text-xs text-gray-700">{source?.description || source?.code} <span className="px-1 text-gray-400">→</span> {destination?.description || destination?.code}</p>
                   <p className="mt-1 text-[11px] text-gray-500">Dibuat oleh {userName(userMap.get(movement.created_by), movement.created_by)} · {formatDate(movement.created_at)}{movement.shift ? ` · Mesin ${movement.shift}` : ""}{movement.production_date ? ` · Hari produksi ${movement.production_date}` : ""}</p>
                 </div></div>

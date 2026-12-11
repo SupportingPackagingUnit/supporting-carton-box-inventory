@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { sortLocations } from "../lib/locations";
 import StickerPrintDialog from "../components/StickerPrintDialog";
 import NoticeDialog from "../components/NoticeDialog";
+import NumericInput from "../components/NumericInput";
 
 function formatNumber(value) {
   return Number(value || 0).toLocaleString("id-ID");
@@ -402,8 +403,8 @@ export default function ScanItem() {
             </select>
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-1 text-sm"><span className="font-medium">Bottom dipindah</span><input inputMode="numeric" className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
-            <label className="space-y-1 text-sm"><span className="font-medium">Top dipindah</span><input inputMode="numeric" className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Bottom dipindah</span><NumericInput className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Top dipindah</span><NumericInput className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
           </div>
           <label className="block space-y-1 text-sm"><span className="font-medium">Catatan (opsional)</span><input className={fieldClass} value={actionForm.notes} onChange={(event) => setActionForm((f) => ({ ...f, notes: event.target.value }))} /></label>
         </ActionDialog>
@@ -419,8 +420,8 @@ export default function ScanItem() {
           submitLabel="Simpan koreksi"
         >
           <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-1 text-sm"><span className="font-medium">Bottom baru</span><input inputMode="numeric" className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
-            <label className="space-y-1 text-sm"><span className="font-medium">Top baru</span><input inputMode="numeric" className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Bottom baru</span><NumericInput className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Top baru</span><NumericInput className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
           </div>
           <label className="block space-y-1 text-sm"><span className="font-medium">Alasan koreksi (wajib)</span><textarea rows={2} className={fieldClass} value={actionForm.reason} onChange={(event) => setActionForm((f) => ({ ...f, reason: event.target.value }))} /></label>
           <p className="text-xs text-gray-500">Saldo di lokasi ini akan diganti dengan angka baru dan tercatat di riwayat koreksi.</p>
