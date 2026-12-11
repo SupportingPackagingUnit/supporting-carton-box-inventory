@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bluetooth, Printer, X } from "lucide-react";
-import { PRINT_SPEEDS, buildStickerTitle, canvasToEscPos, drawSticker } from "../lib/sticker";
+import { PRINT_SPEEDS, buildStickerTitle, canvasToEscPos, drawSticker, stickerQrText } from "../lib/sticker";
 import {
   choosePrinter,
   isPrinterConnected,
@@ -9,10 +9,6 @@ import {
   reconnectPrinter,
   sendToPrinter,
 } from "../lib/printer";
-
-export function stickerQrText(itemId) {
-  return `${window.location.origin}/scan?item=${encodeURIComponent(itemId)}`;
-}
 
 /**
  * Dialog cetak stiker 58mm untuk satu item.

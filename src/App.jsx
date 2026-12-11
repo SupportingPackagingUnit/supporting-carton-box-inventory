@@ -16,6 +16,7 @@ import MasterItems from "./pages/MasterItems";
 import StockMovements from "./pages/StockMovements";
 import MiniMap from "./pages/MiniMap";
 import PrintTest from "./pages/PrintTest";
+import ScanItem from "./pages/ScanItem";
 
 function ProtectedRoute({
   children,
@@ -37,7 +38,7 @@ function ProtectedRoute({
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   if (!profile || !profile.is_active) {
@@ -100,6 +101,8 @@ function AppRoutes() {
         <Route path="stock-in" element={<ProtectedRoute stockOperatorOnly><StockIn /></ProtectedRoute>} />
 
         <Route path="stock-out" element={<ProtectedRoute stockOperatorOnly><StockOut /></ProtectedRoute>} />
+
+        <Route path="scan" element={<ProtectedRoute stockOperatorOnly><ScanItem /></ProtectedRoute>} />
 
         <Route path="print-test" element={<ProtectedRoute stockOperatorOnly><PrintTest /></ProtectedRoute>} />
 

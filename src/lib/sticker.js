@@ -3,6 +3,10 @@ import qrcode from "qrcode-generator";
 // Lebar cetak printer thermal 58mm (RPP02N) = 384 titik.
 export const PRINT_WIDTH = 384;
 
+export function stickerQrText(itemId) {
+  return `${window.location.origin}/scan?item=${encodeURIComponent(itemId)}`;
+}
+
 export function buildStickerTitle({ brand, size, gsm, reamPerBox }) {
   return [brand, size, gsm, reamPerBox ? `${reamPerBox} R/B` : ""]
     .map((part) => String(part ?? "").trim())

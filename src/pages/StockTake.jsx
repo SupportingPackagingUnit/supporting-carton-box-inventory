@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { compareLocationCodes, sortLocations } from "../lib/locations";
@@ -1017,17 +1018,11 @@ export default function StockTake() {
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      {message && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-          {message}
-        </div>
-      )}
+      <NoticeDialog
+        type={error ? "error" : "success"}
+        message={error || message}
+        onClose={() => { setError(""); setMessage(""); }}
+      />
 
       <div className="rounded-xl border bg-white p-4">
         <label className="mb-2 block text-sm font-medium text-gray-700">

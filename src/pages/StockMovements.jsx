@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
   CalendarDays,
-  CheckCircle2,
   ClipboardCheck,
   Clock3,
   Package,
@@ -15,6 +13,7 @@ import {
   Send,
   X,
 } from "lucide-react";
+import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
@@ -54,6 +53,7 @@ export default function StockMovements() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", message: "" });
+  const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
   const [mode, setMode] = useState("machine_issue");
   const [sourceLocationId, setSourceLocationId] = useState("");
   const [destinationLocationId, setDestinationLocationId] = useState("");
@@ -353,10 +353,7 @@ export default function StockMovements() {
         <button type="button" onClick={loadData} disabled={loading} aria-label="Refresh pergerakan stok" title="Refresh" className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
       </header>
 
-      {notice.message && <div role="status" className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>
-        {notice.type === "success" ? <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> : <AlertCircle size={18} className="mt-0.5 shrink-0" />}
-        <span>{notice.message}</span><button type="button" onClick={() => setNotice({ type: "", message: "" })} className="ml-auto" aria-label="Tutup pemberitahuan"><X size={16} /></button>
-      </div>}
+      <NoticeDialog type={notice.type} message={notice.message} onClose={closeNotice} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-xs text-gray-500">Pengiriman belum direkonsiliasi harian</p><p className="mt-1 text-2xl font-bold text-gray-900">{formatNumber(openIssues.length)}</p></div>

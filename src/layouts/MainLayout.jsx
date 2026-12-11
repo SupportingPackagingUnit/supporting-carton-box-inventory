@@ -15,12 +15,14 @@ import {
   ArrowLeftRight,
   CalendarDays,
   Printer,
+  QrCode,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
 const menuItems = [
   { label: "Stock Inventory", path: "/", icon: Boxes, stockOperatorOnly: true },
+  { label: "Scan QR", path: "/scan", icon: QrCode, stockOperatorOnly: true },
   { label: "Pergerakan Stok", path: "/stock-movements", icon: ArrowLeftRight, movementOperatorOnly: true },
   { label: "Stock Take", path: "/stock-take", icon: ClipboardList, stockOperatorOnly: true },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History, stockOperatorOnly: true },

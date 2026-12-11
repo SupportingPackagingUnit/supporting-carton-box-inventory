@@ -10,10 +10,9 @@ import {
   X,
   Save,
   PackagePlus,
-  AlertCircle,
-  CheckCircle2,
   Printer,
 } from "lucide-react";
+import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
@@ -74,6 +73,7 @@ export default function StockIn() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState({ type: "", message: "" });
   const [stickerJob, setStickerJob] = useState(null);
+  const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -431,30 +431,7 @@ export default function StockIn() {
         </div>
       </div>
 
-      {notice.message && (
-        <div
-          className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${
-            notice.type === "success"
-              ? "border-green-200 bg-green-50 text-green-800"
-              : "border-red-200 bg-red-50 text-red-700"
-          }`}
-        >
-          {notice.type === "success" ? (
-            <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
-          ) : (
-            <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          )}
-          <span>{notice.message}</span>
-          <button
-            type="button"
-            onClick={() => setNotice({ type: "", message: "" })}
-            className="ml-auto"
-            aria-label="Tutup pemberitahuan"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      )}
+      <NoticeDialog type={notice.type} message={notice.message} onClose={closeNotice} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -494,7 +471,6 @@ export default function StockIn() {
           <button type="button" onClick={resetForm} className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label="Tutup form Stock In" title="Tutup"><X size={20} /></button>
         </div>
 
-        {notice.message && <div className={`mx-5 mt-4 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.message}</div>}
 
         <CurrentShiftHistory type="stock_in" transactions={transactions} itemMap={itemMap} locationMap={locationMap} userMap={transactionUserMap} />
 

@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -10,6 +10,9 @@ import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
   const { login, user, profile, loading } = useAuth();
+  const location = useLocation();
+  const from = location.state?.from;
+  const redirectTo = from?.pathname ? `${from.pathname}${from.search || ""}` : "/";
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -18,7 +21,7 @@ export default function Login() {
   const [error, setError] = useState("");
 
   if (!loading && user && profile) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={redirectTo} replace />;
   }
 
   async function handleSubmit(event) {

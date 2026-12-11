@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpFromLine, Search, RefreshCw, Plus, Trash2, Save, Pencil,
-  Ban, X, Package, AlertCircle, CheckCircle2,
-} from "lucide-react";
+  Ban, X, Package, } from "lucide-react";
+import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
@@ -44,6 +44,7 @@ export default function StockOut() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", message: "" });
+  const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -235,9 +236,7 @@ export default function StockOut() {
         <div className="flex items-center gap-2"><button type="button" onClick={() => { resetForm(true); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#80D927] px-3 py-2.5 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F]"><Plus size={17} /> Stock Out</button><button type="button" onClick={loadData} disabled={loading} aria-label="Refresh Stock Out" title="Refresh" className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button></div>
       </div>
 
-      {notice.message && <div className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>
-        {notice.type === "success" ? <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> : <AlertCircle size={18} className="mt-0.5 shrink-0" />}<span>{notice.message}</span><button type="button" onClick={() => setNotice({ type: "", message: "" })} className="ml-auto"><X size={16} /></button>
-      </div>}
+      <NoticeDialog type={notice.type} message={notice.message} onClose={closeNotice} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Total Transaksi</p><p className="mt-1 text-2xl font-bold text-gray-800">{fmt(transactions.length)}</p></div>
@@ -250,7 +249,6 @@ export default function StockOut() {
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4"><div><h2 id="stock-out-dialog-title" className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Catat jumlah yang benar-benar dipakai. Untuk stok yang masih berada di mesin, catat melalui Pergerakan Stok.</p></div>
           <button type="button" onClick={() => resetForm(true)} className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label="Tutup form Stock Out" title="Tutup"><X size={20} /></button>
         </div>
-        {notice.message && <div className={`mx-5 mt-4 rounded-lg border p-3 text-sm ${notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-700"}`}>{notice.message}</div>}
         <CurrentShiftHistory type="stock_out" transactions={transactions} details={details} itemMap={itemMap} locationMap={locationMap} userMap={transactionUserMap} />
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
