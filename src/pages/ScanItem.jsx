@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Camera, Printer, QrCode, RefreshCw, Search } from "lucide-react";
+import { ArrowLeftRight, Camera, PencilLine, Printer, QrCode, RefreshCw, Search, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { sortLocations } from "../lib/locations";
 import StickerPrintDialog from "../components/StickerPrintDialog";
@@ -23,6 +25,43 @@ function parseItemIdFromQr(text) {
   }
   return null;
 }
+
+const QR_STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
+
+function toQty(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : null;
+}
+
+function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, children }) {
+  return createPortal(
+    <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/50 p-3" role="dialog" aria-modal="true">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+        className="max-h-[95vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-gray-800">{title}</h2>
+            {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup"><X size={18} /></button>
+        </div>
+        {children}
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700">Batal</button>
+          <button type="submit" disabled={busy} className="flex-1 rounded-lg bg-[#80D927] px-4 py-2.5 text-sm font-semibold text-[#17220C] disabled:opacity-50">{busy ? "Menyimpan..." : submitLabel}</button>
+        </div>
+      </form>
+    </div>,
+    document.body,
+  );
+}
+
+const fieldClass = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 
 function QrScanner({ onResult }) {
   const videoRef = useRef(null);
@@ -94,6 +133,12 @@ function QrScanner({ onResult }) {
 export default function ScanItem() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { profile } = useAuth();
+  const canManage = QR_STOCK_ROLES.includes(profile?.role);
+  const [allLocations, setAllLocations] = useState([]);
+  const [action, setAction] = useState(null); // { type: "move" | "adjust", row }
+  const [actionForm, setActionForm] = useState({});
+  const [saving, setSaving] = useState(false);
   const itemId = searchParams.get("item");
 
   const [scanning, setScanning] = useState(!itemId);
@@ -147,6 +192,7 @@ export default function ScanItem() {
         .sort((a, b) => (order.get(a.location_id) ?? 0) - (order.get(b.location_id) ?? 0));
       setItem(itemResult.data);
       setBalances(rows);
+      setAllLocations(locations.filter((location) => location.is_active && location.location_type !== "machine"));
     } catch (error) {
       setNotice({ type: "error", message: `Gagal memuat item: ${error?.message || error}` });
     } finally {
@@ -157,6 +203,82 @@ export default function ScanItem() {
   useEffect(() => {
     if (itemId) loadItem(itemId);
   }, [itemId, loadItem]);
+
+  function openAction(type, row) {
+    setAction({ type, row });
+    setActionForm(type === "move"
+      ? { destination: "", bottom: String(row.bottom_good), top: String(row.top_good), notes: "" }
+      : { bottom: String(row.bottom_good), top: String(row.top_good), reason: "" });
+  }
+
+  async function submitAction() {
+    const { type, row } = action;
+    const bottom = toQty(actionForm.bottom);
+    const top = toQty(actionForm.top);
+    if (bottom === null || top === null) {
+      setNotice({ type: "error", message: "Bottom dan Top harus angka bulat, tidak negatif." });
+      return;
+    }
+    let rpc;
+    let job;
+    if (type === "move") {
+      if (!actionForm.destination) {
+        setNotice({ type: "error", message: "Pilih lokasi tujuan." });
+        return;
+      }
+      if (bottom + top === 0) {
+        setNotice({ type: "error", message: "Isi jumlah yang dipindah." });
+        return;
+      }
+      if (bottom > Number(row.bottom_good) || top > Number(row.top_good)) {
+        setNotice({ type: "error", message: "Jumlah melebihi stok di lokasi asal." });
+        return;
+      }
+      const destination = allLocations.find((location) => String(location.id) === actionForm.destination);
+      rpc = supabase.rpc("transfer_item_location", {
+        p_item_id: Number(item.id),
+        p_source_location_id: row.location_id,
+        p_destination_location_id: Number(actionForm.destination),
+        p_bottom_qty: bottom,
+        p_top_qty: top,
+        p_notes: actionForm.notes.trim() || null,
+      });
+      job = { item, bottom, top, heading: `Dipindah ke ${destination?.code || "-"}`, message: `Item berhasil dipindah dari ${row.location?.code} ke ${destination?.code}.\nBottom ${formatNumber(bottom)} · Top ${formatNumber(top)}` };
+    } else {
+      if (!actionForm.reason.trim()) {
+        setNotice({ type: "error", message: "Alasan koreksi wajib diisi." });
+        return;
+      }
+      if (bottom === Number(row.bottom_good) && top === Number(row.top_good)) {
+        setNotice({ type: "error", message: "Jumlah baru sama dengan saldo saat ini." });
+        return;
+      }
+      rpc = supabase.rpc("create_inventory_adjustment", {
+        p_item_id: Number(item.id),
+        p_location_id: row.location_id,
+        p_new_bottom: bottom,
+        p_new_top: top,
+        p_reason: actionForm.reason.trim(),
+      });
+      job = { item, bottom, top, heading: `Saldo baru di ${row.location?.code || "-"}`, message: `Saldo di ${row.location?.code} dikoreksi menjadi Bottom ${formatNumber(bottom)} · Top ${formatNumber(top)}.` };
+    }
+
+    setSaving(true);
+    try {
+      const { error } = await rpc;
+      if (error) throw error;
+      setAction(null);
+      setNotice({ type: "success", message: job.message });
+      if (job.bottom + job.top > 0) {
+        setStickerJob({ item: job.item, bottom: job.bottom, top: job.top, heading: job.heading });
+      }
+      await loadItem(item.id);
+    } catch (error) {
+      setNotice({ type: "error", message: error?.message || String(error) });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const totalBottom = balances.reduce((sum, row) => sum + Number(row.bottom_good || 0), 0);
   const totalTop = balances.reduce((sum, row) => sum + Number(row.top_good || 0), 0);
@@ -230,6 +352,13 @@ export default function ScanItem() {
                           Bottom {formatNumber(row.bottom_good)} · Top {formatNumber(row.top_good)}
                         </p>
                       </div>
+                      <div className="flex shrink-0 gap-1">
+                      {canManage && (
+                        <>
+                          <button type="button" onClick={() => openAction("move", row)} title="Pindah lokasi" className="rounded-lg border p-2 text-blue-700"><ArrowLeftRight size={17} /></button>
+                          <button type="button" onClick={() => openAction("adjust", row)} title="Koreksi saldo" className="rounded-lg border p-2 text-amber-700"><PencilLine size={17} /></button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => setStickerJob({
@@ -243,14 +372,59 @@ export default function ScanItem() {
                       >
                         <Printer size={17} />
                       </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
               </div>
-              <p className="text-xs text-gray-400">Pindah lokasi dan koreksi saldo akan ditambahkan di tahap berikutnya.</p>
+              {canManage && <p className="text-xs text-gray-400">Tombol biru = pindah lokasi, kuning = koreksi saldo, printer = cetak stiker.</p>}
             </>
           )}
         </section>
+      )}
+
+      {action?.type === "move" && (
+        <ActionDialog
+          title="Pindah Lokasi"
+          subtitle={`${item?.brand} · dari ${action.row.location?.code} (Bottom ${formatNumber(action.row.bottom_good)} · Top ${formatNumber(action.row.top_good)})`}
+          busy={saving}
+          onClose={() => setAction(null)}
+          onSubmit={submitAction}
+          submitLabel="Pindahkan"
+        >
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Lokasi tujuan</span>
+            <select className={fieldClass} value={actionForm.destination} onChange={(event) => setActionForm((f) => ({ ...f, destination: event.target.value }))}>
+              <option value="">Pilih lokasi</option>
+              {allLocations.filter((location) => location.id !== action.row.location_id).map((location) => (
+                <option key={location.id} value={location.id}>{location.code}{location.description ? ` - ${location.description}` : ""}</option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1 text-sm"><span className="font-medium">Bottom dipindah</span><input inputMode="numeric" className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Top dipindah</span><input inputMode="numeric" className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
+          </div>
+          <label className="block space-y-1 text-sm"><span className="font-medium">Catatan (opsional)</span><input className={fieldClass} value={actionForm.notes} onChange={(event) => setActionForm((f) => ({ ...f, notes: event.target.value }))} /></label>
+        </ActionDialog>
+      )}
+
+      {action?.type === "adjust" && (
+        <ActionDialog
+          title="Koreksi Saldo"
+          subtitle={`${item?.brand} · ${action.row.location?.code} (saat ini Bottom ${formatNumber(action.row.bottom_good)} · Top ${formatNumber(action.row.top_good)})`}
+          busy={saving}
+          onClose={() => setAction(null)}
+          onSubmit={submitAction}
+          submitLabel="Simpan koreksi"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1 text-sm"><span className="font-medium">Bottom baru</span><input inputMode="numeric" className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
+            <label className="space-y-1 text-sm"><span className="font-medium">Top baru</span><input inputMode="numeric" className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
+          </div>
+          <label className="block space-y-1 text-sm"><span className="font-medium">Alasan koreksi (wajib)</span><textarea rows={2} className={fieldClass} value={actionForm.reason} onChange={(event) => setActionForm((f) => ({ ...f, reason: event.target.value }))} /></label>
+          <p className="text-xs text-gray-500">Saldo di lokasi ini akan diganti dengan angka baru dan tercatat di riwayat koreksi.</p>
+        </ActionDialog>
       )}
 
       {stickerJob && <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />}
