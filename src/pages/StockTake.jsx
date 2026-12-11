@@ -1,8 +1,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { sortLocations } from "../lib/locations";
+import { compareLocationCodes, sortLocations } from "../lib/locations";
 import { matchesSearch } from "../lib/search";
 import NumericInput from "../components/NumericInput";
 import {
@@ -36,10 +37,6 @@ function getToday() {
   ].join("-");
 }
 
-function normalize(value) {
-  return String(value || "").trim().toLowerCase();
-}
-
 function emptyEntryForm() {
   return {
     itemId: "",
@@ -47,6 +44,9 @@ function emptyEntryForm() {
     size: "",
     gsm: "",
     ream: "",
+    columnCode: "",
+    rowNumber: "1",
+    levelNumber: "1",
     bottom: "0",
     top: "0",
     notes: "",
@@ -87,6 +87,9 @@ export default function StockTake() {
   const [tasks, setTasks] = useState([]);
   const [locations, setLocations] = useState([]);
   const [items, setItems] = useState([]);
+  const [systemBalances, setSystemBalances] = useState([]);
+  const [systemBalanceLocationId, setSystemBalanceLocationId] = useState(null);
+  const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [entries, setEntries] = useState([]);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [taskAudits, setTaskAudits] = useState([]);
@@ -100,6 +103,7 @@ export default function StockTake() {
   const [sessionName, setSessionName] = useState("");
   const [sessionDate, setSessionDate] = useState(getToday());
   const [sessionType, setSessionType] = useState("periodic");
+  const [enableFullReplacement, setEnableFullReplacement] = useState(false);
   const [selectedLocationIds, setSelectedLocationIds] = useState([]);
 
   const [showEntryForm, setShowEntryForm] = useState(false);
@@ -206,17 +210,55 @@ export default function StockTake() {
     loadData();
   }, [loadData]);
 
-  const sessionTasks = useMemo(
-    () =>
-      tasks.filter(
-        (task) => String(task.session_id) === selectedSession
-      ),
-    [tasks, selectedSession]
-  );
+  const sessionTasks = useMemo(() => {
+    const locationById = new Map(locations.map((location) => [
+      Number(location.id),
+      location,
+    ]));
+    return tasks
+      .filter((task) => String(task.session_id) === selectedSession)
+      .sort((left, right) => compareLocationCodes(
+        locationById.get(Number(left.location_id)) || { code: `#${left.location_id}` },
+        locationById.get(Number(right.location_id)) || { code: `#${right.location_id}` },
+      ));
+  }, [locations, selectedSession, tasks]);
 
   const selectedTask = sessionTasks.find(
     (task) => task.id === selectedTaskId
   );
+  const isSystemBalanceReady = Boolean(selectedTask?.location_id)
+    && Number(systemBalanceLocationId) === Number(selectedTask.location_id);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSystemBalances() {
+      if (!selectedTask?.location_id) {
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("inventory_balances")
+        .select("item_id, bottom_good, top_good")
+        .eq("location_id", selectedTask.location_id);
+
+      if (!active) return;
+      if (error) {
+        setError(`Gagal memuat saldo sistem lokasi: ${error.message}`);
+        setSystemBalances([]);
+        setSystemBalanceLocationId(null);
+        return;
+      }
+      setSystemBalances(data || []);
+      setSystemBalanceLocationId(selectedTask.location_id);
+    }
+
+    loadSystemBalances();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedTask?.location_id, balanceRefreshKey]);
 
   const currentEntries = entries.map((entry) => ({
     ...entry,
@@ -225,17 +267,87 @@ export default function StockTake() {
     ),
   }));
 
-  const itemBrands = [
-    ...new Set(items.map((item) => item.brand).filter(Boolean)),
-  ].sort();
-
-  const itemSizes = [
-    ...new Set(items.map((item) => item.size).filter(Boolean)),
-  ].sort();
-
   const isMyTask =
     selectedTask?.claimed_by === user?.id &&
     selectedTask?.status === "in_progress";
+
+  const systemBalancesByItem = useMemo(
+    () => new Map((Number(systemBalanceLocationId) === Number(selectedTask?.location_id)
+      ? systemBalances
+      : []).map((balance) => [
+      Number(balance.item_id),
+      {
+        bottom: Number(balance.bottom_good) || 0,
+        top: Number(balance.top_good) || 0,
+      },
+    ])),
+    [selectedTask?.location_id, systemBalanceLocationId, systemBalances]
+  );
+
+  const reconciliationPreview = useMemo(() => {
+    const physicalByItem = new Map();
+    const physicalByPosition = new Map();
+
+    for (const entry of currentEntries) {
+      const itemId = Number(entry.item_id);
+      const physical = physicalByItem.get(itemId) || { bottom: 0, top: 0 };
+      physical.bottom += Number(entry.bottom_good) || 0;
+      physical.top += Number(entry.top_good) || 0;
+      physicalByItem.set(itemId, physical);
+
+      const positionKey = entry.position_id
+        ? String(entry.position_id)
+        : `${String(entry.column_code || "").trim().toUpperCase()}-${entry.row_number}-${entry.level_number}`;
+      if (entry.position_id || (
+        entry.column_code
+        && Number(entry.row_number) >= 1
+        && Number(entry.level_number) >= 1
+        && Number(entry.level_number) <= 5
+      )) {
+        physicalByPosition.set(positionKey, true);
+      }
+    }
+
+    const itemIds = new Set([
+      ...physicalByItem.keys(),
+      ...systemBalancesByItem.keys(),
+    ]);
+
+    const rows = [...itemIds].map((itemId) => {
+      const physical = physicalByItem.get(itemId) || { bottom: 0, top: 0 };
+      const system = systemBalancesByItem.get(itemId) || { bottom: 0, top: 0 };
+      const item = items.find((value) => Number(value.id) === itemId);
+      const isNew = (physical.bottom > 0 || physical.top > 0)
+        && system.bottom === 0 && system.top === 0;
+      const isMissing = (system.bottom > 0 || system.top > 0)
+        && physical.bottom === 0 && physical.top === 0;
+
+      return {
+        itemId,
+        name: item ? `${item.brand} · ${item.size_code || item.size}` : `Item #${itemId}`,
+        physical,
+        system,
+        difference: {
+          bottom: physical.bottom - system.bottom,
+          top: physical.top - system.top,
+        },
+        isNew,
+        isMissing,
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name, "id"));
+
+    return {
+      rows,
+      totalItems: physicalByItem.size,
+      totalPositions: physicalByPosition.size,
+      newItems: rows.filter((row) => row.isNew).length,
+      missingItems: rows.filter((row) => row.isMissing).length,
+      differenceBottom: rows.reduce((total, row) => total + row.difference.bottom, 0),
+      differenceTop: rows.reduce((total, row) => total + row.difference.top, 0),
+      totalPhysical: [...physicalByItem.values()]
+        .reduce((total, balance) => total + balance.bottom + balance.top, 0),
+    };
+  }, [currentEntries, items, systemBalancesByItem]);
 
   const completeCount = sessionTasks.filter(
     (task) => task.status === "verified"
@@ -266,6 +378,7 @@ export default function StockTake() {
     setSessionName(`Stock Take ${getToday()}`);
     setSessionDate(getToday());
     setSessionType("periodic");
+    setEnableFullReplacement(false);
     setSelectedLocationIds([]);
     clearMessages();
     setShowSessionForm(true);
@@ -320,6 +433,9 @@ export default function StockTake() {
             name: sessionName.trim(),
             stocktake_date: sessionDate,
             stocktake_type: sessionType,
+            ...(sessionType !== "trial" && enableFullReplacement
+              ? { allow_full_replacement: true }
+              : {}),
             status: "planned",
             created_by: user.id,
           })
@@ -442,6 +558,9 @@ export default function StockTake() {
       size: item?.size || "",
       gsm: String(item?.gsm ?? ""),
       ream: String(item?.ream_per_box ?? ""),
+      columnCode: entry.column_code || "",
+      rowNumber: String(entry.row_number ?? "1"),
+      levelNumber: String(entry.level_number ?? "1"),
       bottom: String(entry.bottom_good ?? 0),
       top: String(entry.top_good ?? 0),
       notes: entry.notes || "",
@@ -458,29 +577,6 @@ export default function StockTake() {
       [field]: value,
     }));
   }
-
-  const matchingItems = useMemo(() => {
-    const brand = normalize(entryForm.brand);
-    const size = normalize(entryForm.size);
-    const gsm = Number(entryForm.gsm);
-    const ream = Number(entryForm.ream);
-
-    if (!brand || !size || !gsm || !ream) return [];
-
-    return items.filter(
-      (item) =>
-        normalize(item.brand) === brand &&
-        normalize(item.size) === size &&
-        Number(item.gsm) === gsm &&
-        Number(item.ream_per_box) === ream
-    );
-  }, [
-    items,
-    entryForm.brand,
-    entryForm.size,
-    entryForm.gsm,
-    entryForm.ream,
-  ]);
 
   const filteredItems = useMemo(() => {
     if (!itemSearch.trim()) return items.slice(0, 30);
@@ -508,55 +604,6 @@ export default function StockTake() {
     }));
 
     setItemSearch("");
-  }
-
-  async function resolveItemId() {
-    const brand = entryForm.brand.trim();
-    const size = entryForm.size.trim();
-    const gsm = Number(entryForm.gsm);
-    const ream = Number(entryForm.ream);
-
-    if (!brand || !size) {
-      throw new Error("Brand dan Size wajib diisi.");
-    }
-
-    if (!Number.isFinite(gsm) || gsm <= 0) {
-      throw new Error("GSM harus lebih besar dari 0.");
-    }
-
-    if (!Number.isFinite(ream) || ream <= 0) {
-      throw new Error("Ream per Box harus lebih besar dari 0.");
-    }
-
-    const existing = items.find(
-      (item) =>
-        normalize(item.brand) === normalize(brand) &&
-        normalize(item.size) === normalize(size) &&
-        Number(item.gsm) === gsm &&
-        Number(item.ream_per_box) === ream
-    );
-
-    if (existing) return Number(existing.id);
-
-    const { data, error } = await supabase.rpc(
-      "create_stocktake_item",
-      {
-        p_brand_name: brand,
-        p_size_name: size,
-        p_gsm: gsm,
-        p_ream_per_box: ream,
-      }
-    );
-
-    if (error) throw error;
-
-    const itemId = Number(data);
-
-    if (!itemId) {
-      throw new Error("Gagal mendapatkan ID Master Barang.");
-    }
-
-    return itemId;
   }
 
   function validateQuantity(value, label) {
@@ -587,7 +634,38 @@ export default function StockTake() {
     clearMessages();
 
     try {
-      const itemId = await resolveItemId();
+      const itemId = Number(entryForm.itemId);
+      if (!Number.isInteger(itemId) || !items.some((item) => Number(item.id) === itemId)) {
+        throw new Error("Pilih barang yang tersedia pada Master Barang.");
+      }
+
+      const columnCode = entryForm.columnCode.trim().toUpperCase();
+      if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(columnCode)) {
+        throw new Error("Kolom wajib diisi dengan kode seperti J9.");
+      }
+
+      const rowNumber = Number(entryForm.rowNumber);
+      if (!Number.isInteger(rowNumber) || rowNumber < 1) {
+        throw new Error("Baris harus berupa bilangan bulat minimal 1.");
+      }
+
+      const levelNumber = Number(entryForm.levelNumber);
+      if (!Number.isInteger(levelNumber) || levelNumber < 1 || levelNumber > 5) {
+        throw new Error("Tingkat harus berupa bilangan bulat dari 1 sampai 5.");
+      }
+
+      const duplicate = entries.some((entry) => {
+        if (editingEntry && Number(entry.id) === Number(editingEntry.id)) return false;
+        const sameItem = Number(entry.item_id) === itemId;
+        const sameColumn = String(entry.column_code || "").trim().toUpperCase() === columnCode;
+        return sameItem
+          && sameColumn
+          && Number(entry.row_number) === rowNumber
+          && Number(entry.level_number) === levelNumber;
+      });
+      if (duplicate) {
+        throw new Error("Item tersebut sudah dicatat pada posisi yang sama.");
+      }
 
       const bottom = validateQuantity(
         entryForm.bottom,
@@ -598,6 +676,9 @@ export default function StockTake() {
 
       const payload = {
         item_id: itemId,
+        column_code: columnCode,
+        row_number: rowNumber,
+        level_number: levelNumber,
         bottom_good: bottom,
         top_good: top,
         notes: entryForm.notes.trim() || null,
@@ -704,15 +785,12 @@ export default function StockTake() {
   async function submitLocation() {
     if (!selectedTask || !isMyTask) return;
 
-    if (entries.length === 0) {
-      setError("Tambahkan minimal satu catatan barang sebelum mengirim.");
-      return;
-    }
-
     const confirmed = window.confirm(
-      `Kirim ${entries.length} catatan Stock Take lokasi ${getLocationName(
-        selectedTask.location_id
-      )} untuk verifikasi?\n\nSetelah dikirim, operator tidak dapat mengubah catatan.`
+      entries.length === 0
+        ? `Kirim hitungan kosong untuk lokasi ${getLocationName(selectedTask.location_id)}?\n\nJika hasil ini diverifikasi dan direkonsiliasi, saldo lama lokasi ini akan diganti menjadi kosong.`
+        : `Kirim ${entries.length} catatan Stock Take lokasi ${getLocationName(
+          selectedTask.location_id
+        )} untuk verifikasi?\n\nSetelah dikirim, operator tidak dapat mengubah catatan.`
     );
 
     if (!confirmed) return;
@@ -839,6 +917,51 @@ export default function StockTake() {
     }
   }
 
+  async function reconcileLocation(task) {
+    if (!isSuperAdmin || task.status !== "verified" || task.reconciled_at) return;
+    if (!selectedSessionData?.allow_full_replacement) {
+      setError("Sesi ini tidak mengaktifkan Full Replacement.");
+      return;
+    }
+    if (!isSystemBalanceReady) {
+      setError("Tunggu saldo sistem lokasi selesai dimuat sebelum rekonsiliasi.");
+      return;
+    }
+    if (selectedSessionData?.stocktake_type === "trial") {
+      setError("Sesi Trial tidak dapat mengubah saldo aktif.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Rekonsiliasi penuh lokasi ${getLocationName(task.location_id)}?\n\nSaldo dan posisi aktif lama pada lokasi ini akan diganti sepenuhnya dengan hasil fisik sesi ini. Lokasi lain dan riwayat transaksi tidak berubah.\n\nItem baru: ${reconciliationPreview.newItems}. Item tidak ditemukan: ${reconciliationPreview.missingItems}. Selisih Bottom: ${reconciliationPreview.differenceBottom.toLocaleString("id-ID")}. Selisih Top: ${reconciliationPreview.differenceTop.toLocaleString("id-ID")}.`
+    );
+    if (!confirmed) return;
+
+    setSaving(true);
+    clearMessages();
+    try {
+      const { error } = await supabase.rpc(
+        "reconcile_stocktake_location",
+        { p_task_id: task.id }
+      );
+      if (error) throw error;
+
+      await Promise.all([
+        loadData(),
+        loadEntries(task.id),
+        loadTaskAudits(task.id),
+      ]);
+      setBalanceRefreshKey((current) => current + 1);
+      setMessage(
+        `Rekonsiliasi penuh lokasi ${getLocationName(task.location_id)} berhasil.`
+      );
+    } catch (err) {
+      setError(err.message || "Gagal menjalankan rekonsiliasi penuh.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const selectedSessionData = sessions.find(
     (session) => String(session.id) === selectedSession
   );
@@ -863,7 +986,7 @@ export default function StockTake() {
             Stock Take
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Pencatatan stok fisik Bottom dan Top per lokasi.
+            Pencatatan stok fisik Bottom dan Top berdasarkan posisi gudang.
           </p>
         </div>
 
@@ -1095,12 +1218,34 @@ export default function StockTake() {
                     )}
 
                     {task.status === "verified" && (
-                      <button
-                        onClick={() => openTask(task)}
-                        className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50"
-                      >
-                        Lihat catatan
-                      </button>
+                      <>
+                        <button
+                          onClick={() => openTask(task)}
+                          className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50"
+                        >
+                          Lihat catatan
+                        </button>
+                        {!task.reconciled_at
+                          && selectedSessionData?.allow_full_replacement
+                          && (isSuperAdmin ? (
+                            <button
+                              onClick={() => openTask(task)}
+                              className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-medium text-white hover:bg-amber-800"
+                            >
+                              Buka Preview Rekonsiliasi Full Replacement
+                            </button>
+                          ) : (
+                            <span className="flex items-center gap-1 text-xs text-amber-800">
+                              <Lock size={14} />
+                              Rekonsiliasi hanya tersedia untuk Super Admin
+                            </span>
+                          ))}
+                        {task.reconciled_at && (
+                          <span className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800">
+                            Sudah direkonsiliasi
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1225,6 +1370,11 @@ export default function StockTake() {
                             <p className="text-xs text-gray-400">
                               Catatan #{index + 1}
                             </p>
+                            <p className="mt-1 text-xs font-semibold text-green-800">
+                              Posisi: {entry.column_code || "Belum diisi"}
+                              {" · Baris "}{entry.row_number ?? "-"}
+                              {" · Tingkat "}{entry.level_number ?? "-"}
+                            </p>
                             <p className="mt-1 font-semibold text-gray-900">
                               {entry.item?.brand ||
                                 `Item #${entry.item_id}`}
@@ -1299,6 +1449,92 @@ export default function StockTake() {
                   </div>
                 )}
 
+                {(currentEntries.length > 0
+                  || ["awaiting_verification", "verified"].includes(selectedTask.status)) && (
+                  <section className="rounded-xl border border-blue-200 bg-white p-4">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="mt-0.5 shrink-0 text-blue-700" size={18} />
+                      <div>
+                        <h3 className="font-semibold text-gray-900">
+                          Preview Rekonsiliasi Penuh
+                        </h3>
+                        <p className="mt-1 text-xs text-gray-600">
+                          Perbandingan dengan saldo sistem lokasi ini. Belum mengubah saldo.
+                        </p>
+                      </div>
+                    </div>
+
+                    {!isSystemBalanceReady ? (
+                      <p className="mt-3 text-sm text-gray-500">
+                        Memuat saldo sistem lokasi untuk perbandingan...
+                      </p>
+                    ) : (
+                    <>
+                    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {[
+                        ["Total item fisik", reconciliationPreview.totalItems],
+                        ["Total posisi", reconciliationPreview.totalPositions],
+                        ["Item baru", reconciliationPreview.newItems],
+                        ["Item tidak ditemukan", reconciliationPreview.missingItems],
+                        ["Selisih Bottom", reconciliationPreview.differenceBottom.toLocaleString("id-ID")],
+                        ["Selisih Top", reconciliationPreview.differenceTop.toLocaleString("id-ID")],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-lg bg-gray-50 p-3">
+                          <p className="text-xs text-gray-500">{label}</p>
+                          <p className="mt-1 font-bold text-gray-900">{value}</p>
+                        </div>
+                      ))}
+                      <div className="col-span-2 rounded-lg bg-green-50 p-3 sm:col-span-3">
+                        <p className="text-xs text-green-700">Total stok fisik Bottom + Top</p>
+                        <p className="mt-1 font-bold text-green-900">
+                          {reconciliationPreview.totalPhysical.toLocaleString("id-ID")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 overflow-x-auto rounded-lg border">
+                      <table className="w-full min-w-[620px] text-left text-xs">
+                        <thead className="bg-gray-50 text-gray-600">
+                          <tr>
+                            <th className="p-2">Item</th>
+                            <th className="p-2">Sistem B/T</th>
+                            <th className="p-2">Fisik B/T</th>
+                            <th className="p-2">Selisih B/T</th>
+                            <th className="p-2">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reconciliationPreview.rows.map((row) => (
+                            <tr key={row.itemId} className="border-t">
+                              <td className="p-2 font-medium text-gray-800">{row.name}</td>
+                              <td className="p-2">
+                                {row.system.bottom.toLocaleString("id-ID")} / {row.system.top.toLocaleString("id-ID")}
+                              </td>
+                              <td className="p-2">
+                                {row.physical.bottom.toLocaleString("id-ID")} / {row.physical.top.toLocaleString("id-ID")}
+                              </td>
+                              <td className="p-2">
+                                {row.difference.bottom.toLocaleString("id-ID")} / {row.difference.top.toLocaleString("id-ID")}
+                              </td>
+                              <td className="p-2">
+                                {row.isNew
+                                  ? "Item baru"
+                                  : row.isMissing
+                                    ? "Tidak ditemukan"
+                                    : row.difference.bottom || row.difference.top
+                                      ? "Ada selisih"
+                                      : "Sesuai"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    </>
+                    )}
+                  </section>
+                )}
+
                 {isMyTask && (
                   <div className="sticky bottom-3 flex flex-wrap gap-2 rounded-xl border bg-white p-3 shadow-lg">
                     <button
@@ -1312,7 +1548,7 @@ export default function StockTake() {
 
                     <button
                       onClick={submitLocation}
-                      disabled={saving || entries.length === 0}
+                      disabled={saving}
                       className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 py-3 font-medium text-white disabled:opacity-50"
                     >
                       <Send size={17} />
@@ -1330,9 +1566,32 @@ export default function StockTake() {
                 )}
 
                 {selectedTask.status === "verified" && (
-                  <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-                    <CheckCircle size={17} className="mb-2" />
-                    Stock Take lokasi ini sudah diverifikasi dan terkunci.
+                  <div className="space-y-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+                    <div>
+                      <CheckCircle size={17} className="mb-2" />
+                      Stock Take lokasi ini sudah diverifikasi dan terkunci.
+                      {selectedTask.reconciled_at && (
+                        <p className="mt-2 text-xs">
+                          Direkonsiliasi pada{" "}
+                          {new Date(selectedTask.reconciled_at).toLocaleString("id-ID")}.
+                        </p>
+                      )}
+                    </div>
+                    {isSuperAdmin
+                      && selectedSessionData?.allow_full_replacement
+                      && !selectedTask.reconciled_at && (
+                        <button
+                          onClick={() => reconcileLocation(selectedTask)}
+                          disabled={saving || !isSystemBalanceReady}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-700 px-4 py-3 font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+                        >
+                          <CheckCircle size={17} />
+                          {saving ? "Memproses rekonsiliasi..." : "Rekonsiliasi Full Replacement"}
+                        </button>
+                      )}
+                    {selectedSessionData?.stocktake_type === "trial" && (
+                      <p className="text-xs">Sesi Trial hanya simulasi dan tidak dapat mengubah saldo aktif.</p>
+                    )}
                   </div>
                 )}
 
@@ -1439,143 +1698,99 @@ export default function StockTake() {
             </div>
 
             <form onSubmit={saveEntry} className="space-y-4 p-5">
-              {!editingEntry && (
-                <div>
-                  <label className="mb-2 block text-sm font-medium">
-                    Cari barang yang sudah ada
-                  </label>
+              <div>
+                <label className="mb-2 block text-sm font-medium">
+                  Pilih Barang dari Master Item
+                </label>
 
-                  <div className="relative">
-                    <Search
-                      size={17}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-                    />
-                    <input
-                      value={itemSearch}
-                      onChange={(event) =>
-                        setItemSearch(event.target.value)
-                      }
-                      placeholder="Cari Brand, Size, atau kode barang..."
-                      className="w-full rounded-lg border py-3 pl-10 pr-3"
-                    />
+                <div className="relative">
+                  <Search
+                    size={17}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    value={itemSearch}
+                    onChange={(event) => setItemSearch(event.target.value)}
+                    placeholder="Cari Brand, Size, GSM, atau kode barang..."
+                    className="w-full rounded-lg border py-3 pl-10 pr-3"
+                  />
+                </div>
+
+                {itemSearch && (
+                  <div className="mt-2 max-h-44 overflow-y-auto rounded-lg border">
+                    {filteredItems.length ? (
+                      filteredItems.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => selectExistingItem(item)}
+                          className={`brand-item-option block w-full border-b p-3 text-left last:border-0 hover:bg-green-50 ${entryForm.itemId === String(item.id) ? "brand-item-option-selected" : ""}`}
+                        >
+                          <p className="text-sm font-semibold">{item.brand}</p>
+                          <p className="text-xs text-gray-500">
+                            {item.size_code || item.size} · {item.gsm} GSM ·{" "}
+                            {item.ream_per_box} Ream/Box
+                          </p>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="p-3 text-sm text-gray-500">
+                        Barang tidak ditemukan. Tambahkan dahulu melalui Master Item.
+                      </p>
+                    )}
                   </div>
+                )}
 
-                  {itemSearch && (
-                    <div className="mt-2 max-h-44 overflow-y-auto rounded-lg border">
-                      {filteredItems.length ? (
-                        filteredItems.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => selectExistingItem(item)}
-                            className={`brand-item-option block w-full border-b p-3 text-left last:border-0 hover:bg-green-50 ${entryForm.itemId === String(item.id) ? "brand-item-option-selected" : ""}`}
-                          >
-                            <p className="text-sm font-semibold">
-                              {item.brand}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {item.size_code} · {item.gsm} GSM ·{" "}
-                              {item.ream_per_box} Ream/Box
-                            </p>
-                          </button>
-                        ))
-                      ) : (
-                        <p className="p-3 text-sm text-gray-500">
-                          Barang tidak ditemukan. Isi Brand dan Size
-                          secara manual.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1.5 block text-sm font-medium">
-                  Brand
-                </label>
-                <input
-                  required
-                  list="stocktake-brands"
-                  value={entryForm.brand}
-                  onChange={(event) =>
-                    updateForm("brand", event.target.value)
-                  }
-                  placeholder="Pilih atau ketik Brand baru"
-                  className={`w-full rounded-lg border px-3 py-3 ${entryForm.itemId ? "brand-item-selected-field" : ""}`}
-                />
-                <datalist id="stocktake-brands">
-                  {itemBrands.map((brand) => (
-                    <option key={brand} value={brand} />
-                  ))}
-                </datalist>
+                {entryForm.itemId ? (
+                  <div className="mt-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+                    <span className="font-semibold">{entryForm.brand}</span>
+                    {" · "}{entryForm.size}
+                    {" · "}{entryForm.gsm} GSM
+                    {" · "}{entryForm.ream} Ream/Box
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Data barang diambil dari Master Item. Stock Take tidak membuat master baru.
+                  </p>
+                )}
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-medium">
-                  Size
-                </label>
-                <input
-                  required
-                  list="stocktake-sizes"
-                  value={entryForm.size}
-                  onChange={(event) =>
-                    updateForm("size", event.target.value)
-                  }
-                  placeholder="Pilih atau ketik Size baru"
-                  className="w-full rounded-lg border px-3 py-3"
-                />
-                <datalist id="stocktake-sizes">
-                  {itemSizes.map((size) => (
-                    <option key={size} value={size} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium">
-                    GSM
-                  </label>
+                  <label className="mb-1.5 block text-sm font-medium">Kolom</label>
+                  <input
+                    required
+                    value={entryForm.columnCode}
+                    onChange={(event) => updateForm("columnCode", event.target.value)}
+                    placeholder="J9"
+                    pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
+                    className="w-full rounded-lg border px-3 py-3 uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium">Baris</label>
                   <NumericInput
                     required
-                    min="0.01"
-                    step="any"
-                    allowDecimal
-                    value={entryForm.gsm}
-                    onChange={(event) =>
-                      updateForm("gsm", event.target.value)
-                    }
-                    placeholder="Contoh: 150"
+                    min="1"
+                    step="1"
+                    value={entryForm.rowNumber}
+                    onChange={(event) => updateForm("rowNumber", event.target.value)}
                     className="w-full rounded-lg border px-3 py-3"
                   />
                 </div>
-
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium">
-                    Ream per Box
-                  </label>
+                  <label className="mb-1.5 block text-sm font-medium">Tingkat</label>
                   <NumericInput
                     required
-                    min="0.01"
-                    step="any"
-                    allowDecimal
-                    value={entryForm.ream}
-                    onChange={(event) =>
-                      updateForm("ream", event.target.value)
-                    }
-                    placeholder="Contoh: 10"
+                    min="1"
+                    max="5"
+                    step="1"
+                    value={entryForm.levelNumber}
+                    onChange={(event) => updateForm("levelNumber", event.target.value)}
                     className="w-full rounded-lg border px-3 py-3"
                   />
                 </div>
               </div>
-
-              {matchingItems.length > 0 && (
-                <p className="rounded-lg bg-green-50 p-3 text-xs text-green-700">
-                  Varian barang sudah tersedia di Master Barang. Sistem
-                  akan menggunakan data yang sudah ada.
-                </p>
-              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1736,12 +1951,17 @@ export default function StockTake() {
       )}
 
       {/* FORM BUAT SESI */}
-      {showSessionForm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
+      {showSessionForm && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stocktake-session-dialog-title"
+        >
           <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b p-5">
               <div>
-                <h2 className="text-lg font-bold">
+                <h2 id="stocktake-session-dialog-title" className="text-lg font-bold">
                   Buat Sesi Stock Take
                 </h2>
                 <p className="mt-1 text-xs text-gray-500">
@@ -1796,9 +2016,11 @@ export default function StockTake() {
                 </label>
                 <select
                   value={sessionType}
-                  onChange={(event) =>
-                    setSessionType(event.target.value)
-                  }
+                  onChange={(event) => {
+                    const nextType = event.target.value;
+                    setSessionType(nextType);
+                    if (nextType === "trial") setEnableFullReplacement(false);
+                  }}
                   className="w-full rounded-lg border px-3 py-2.5"
                 >
                   <option value="opening">Opening Stock Take</option>
@@ -1806,6 +2028,31 @@ export default function StockTake() {
                   <option value="trial">Trial Stock Take</option>
                 </select>
               </div>
+
+              <label className={`flex items-start gap-3 rounded-lg border p-3 ${
+                sessionType === "trial" ? "cursor-not-allowed bg-gray-50 opacity-60" : "cursor-pointer"
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={enableFullReplacement}
+                  disabled={sessionType === "trial"}
+                  onChange={(event) => setEnableFullReplacement(event.target.checked)}
+                  className="mt-1 h-4 w-4 accent-amber-700"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-gray-800">
+                    Aktifkan Rekonsiliasi Full Replacement
+                  </span>
+                  <span className="mt-1 block text-xs text-gray-600">
+                    Setelah hitungan lokasi diverifikasi, Super Admin dapat mengganti seluruh saldo lokasi dengan hasil fisik sesi ini. Pilihan ini tidak mengatur jadwal berulang.
+                  </span>
+                  {sessionType === "trial" && (
+                    <span className="mt-1 block text-xs text-amber-800">
+                      Tidak tersedia untuk sesi Trial.
+                    </span>
+                  )}
+                </span>
+              </label>
 
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -1895,7 +2142,8 @@ export default function StockTake() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
