@@ -15,6 +15,7 @@ import Transactions from "./pages/Transactions";
 import MasterItems from "./pages/MasterItems";
 import StockMovements from "./pages/StockMovements";
 import MiniMap from "./pages/MiniMap";
+import PrintTest from "./pages/PrintTest";
 
 function ProtectedRoute({
   children,
@@ -99,6 +100,8 @@ function AppRoutes() {
         <Route path="stock-in" element={<ProtectedRoute stockOperatorOnly><StockIn /></ProtectedRoute>} />
 
         <Route path="stock-out" element={<ProtectedRoute stockOperatorOnly><StockOut /></ProtectedRoute>} />
+
+        <Route path="print-test" element={<ProtectedRoute stockOperatorOnly><PrintTest /></ProtectedRoute>} />
 
         <Route path="stock-movements" element={<ProtectedRoute movementOperatorOnly><StockMovements /></ProtectedRoute>} />
 

@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ArrowLeftRight,
   CalendarDays,
+  Printer,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -23,6 +24,7 @@ const menuItems = [
   { label: "Pergerakan Stok", path: "/stock-movements", icon: ArrowLeftRight, movementOperatorOnly: true },
   { label: "Stock Take", path: "/stock-take", icon: ClipboardList, stockOperatorOnly: true },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History, stockOperatorOnly: true },
+  { label: "Tes Cetak Stiker", path: "/print-test", icon: Printer, stockOperatorOnly: true },
 ];
 
 const managementItems = [
