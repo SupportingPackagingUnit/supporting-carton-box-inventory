@@ -16,6 +16,9 @@ import MasterItems from "./pages/MasterItems";
 import StockMovements from "./pages/StockMovements";
 import MiniMap from "./pages/MiniMap";
 import ScanItem from "./pages/ScanItem";
+import PublicItemInfo from "./pages/PublicItemInfo";
+
+const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
 
 function ProtectedRoute({
   children,
@@ -34,6 +37,18 @@ function ProtectedRoute({
         Memuat aplikasi...
       </div>
     );
+  }
+
+  // Link QR (/scan?item=ID) dibuka orang tanpa akun atau tanpa akses stok:
+  // tampilkan info dasar saja.
+  const publicItemId = location.pathname === "/scan"
+    ? new URLSearchParams(location.search).get("item")
+    : null;
+  if (
+    publicItemId && /^\d+$/.test(publicItemId) &&
+    (!user || !profile?.is_active || !STOCK_ROLES.includes(profile?.role))
+  ) {
+    return <PublicItemInfo itemId={publicItemId} />;
   }
 
   if (!user) {
