@@ -24,7 +24,7 @@ export default function PrintTest() {
     top: "2",
     itemId: "1",
   });
-  const [speed, setSpeed] = useState("pelan");
+  const [speed, setSpeed] = useState("normal");
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
