@@ -44,9 +44,9 @@ export function drawSticker(canvas, { title, bottom, top, qrText, footer }) {
   qr.addData(qrText || "-");
   qr.make();
   const modules = qr.getModuleCount();
-  // QR ukuran tengah (~32 mm): cukup besar tapi printer tetap kuat mencetak.
-  const QR_TARGET = 280;
-  const quiet = 3;
+  // QR ~26 mm: ukuran yang terbukti cepat dicetak dan terbaca kamera.
+  const QR_TARGET = 220;
+  const quiet = 4;
   const scale = Math.max(1, Math.floor(QR_TARGET / (modules + quiet * 2)));
   const qrSize = (modules + quiet * 2) * scale;
 
