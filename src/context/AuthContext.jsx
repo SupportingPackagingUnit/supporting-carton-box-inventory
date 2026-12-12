@@ -15,6 +15,11 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Beri tahu splash di index.html bahwa status login sudah diketahui.
+  useEffect(() => {
+    if (!loading) window.__appReady?.();
+  }, [loading]);
+
   async function loadProfile(currentUser) {
     if (!currentUser) {
       setProfile(null);

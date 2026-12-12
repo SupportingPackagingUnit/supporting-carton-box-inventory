@@ -5,6 +5,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/pindodeli-logo.webp" />
     <meta name="theme-color" content="#8c1017" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,8 +13,85 @@
     <meta name="apple-mobile-web-app-title" content="CCBOX Supporting" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CCBOX Supporting</title>
+    <!-- Splash animasi: tampil seketika sebelum aplikasi selesai dimuat. -->
+    <style>
+      #splash {
+        position: fixed; inset: 0; z-index: 2147483000;
+        display: flex; flex-direction: column; align-items: center;
+        background: #f6efe3; color: #2a2420;
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        transition: opacity .35s ease;
+      }
+      #splash.sp-hide { opacity: 0; pointer-events: none; }
+      #splash .sp-logo { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 18px; width: 124px; height: auto; opacity: 0; animation: spLogo .45s .15s ease-out forwards; }
+      #splash .sp-fill { flex: 1; }
+      #splash svg { display: block; overflow: visible; }
+      #splash .sp-b { opacity: 0; animation: spDrop .45s cubic-bezier(.3,1.4,.5,1) forwards; }
+      #splash .sp-b1 { animation-delay: .05s; }
+      #splash .sp-b2 { animation-delay: .4s; }
+      #splash .sp-b3 { animation-delay: .75s; }
+      #splash .sp-name { margin-top: 14px; text-align: center; opacity: 0; animation: spUp .45s 1.2s ease-out forwards; }
+      #splash .sp-title { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+      #splash .sp-sub { font-size: 13px; color: #6b5b4b; }
+      #splash .sp-credit { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: max(32px, env(safe-area-inset-bottom)); }
+      #splash .sp-type { font-family: ui-monospace, "Roboto Mono", "DejaVu Sans Mono", monospace; font-size: 12px; letter-spacing: .5px; color: #4a3f35; white-space: nowrap; clip-path: inset(0 100% 0 0); animation: spType .7s 1.45s steps(23, end) forwards; }
+      #splash .sp-author { font-size: 20px; font-weight: 800; letter-spacing: 1px; opacity: 0; animation: spZoom .35s 2.15s cubic-bezier(.3,1.5,.5,1) forwards; }
+      @keyframes spLogo { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+      @keyframes spDrop { 0% { opacity: 0; transform: translateY(-320px); } 15% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+      @keyframes spUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+      @keyframes spType { to { clip-path: inset(0 0 0 0); } }
+      @keyframes spZoom { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+      @media (prefers-reduced-motion: reduce) {
+        #splash * { animation-duration: 1ms !important; animation-delay: 0s !important; }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Memuat CCBOX">
+      <img class="sp-logo" src="/pindodeli-logo.webp" alt="Pindo Deli" width="124" height="27" />
+      <div class="sp-fill"></div>
+      <svg width="170" height="155" viewBox="0 0 170 155" aria-hidden="true">
+        <g class="sp-b sp-b3"><rect x="40" y="18" width="90" height="48" rx="3" fill="#C9A473" /><rect x="78" y="18" width="14" height="48" fill="#8C1017" opacity=".85" /></g>
+        <g class="sp-b sp-b2"><rect x="88" y="70" width="72" height="56" rx="3" fill="#B08A5A" /><rect x="117" y="70" width="14" height="56" fill="#7A5A35" /></g>
+        <g class="sp-b sp-b1"><rect x="10" y="70" width="74" height="56" rx="3" fill="#9A7547" /><rect x="40" y="70" width="14" height="56" fill="#7A5A35" /></g>
+        <rect x="4" y="130" width="162" height="10" rx="2" fill="#556B2F" />
+        <rect x="12" y="140" width="14" height="12" fill="#556B2F" />
+        <rect x="78" y="140" width="14" height="12" fill="#556B2F" />
+        <rect x="144" y="140" width="14" height="12" fill="#556B2F" />
+      </svg>
+      <div class="sp-name">
+        <div class="sp-title">CCBOX</div>
+        <div class="sp-sub">Supporting Packaging Unit</div>
+      </div>
+      <div class="sp-fill"></div>
+      <div class="sp-credit">
+        <div class="sp-type">Designed &amp; Developed by</div>
+        <div class="sp-author">Adam</div>
+      </div>
+    </div>
+    <script>
+      // Splash hilang setelah animasi selesai DAN aplikasi siap (AuthContext
+      // memanggil window.__appReady()). Pembukaan ulang dalam sesi tab yang
+      // sama tidak menunggu animasi penuh. Pengaman: hilang paling lambat 8 dtk.
+      (function () {
+        var el = document.getElementById("splash");
+        var seen = false;
+        try { seen = sessionStorage.getItem("ccbox-splash") === "1"; sessionStorage.setItem("ccbox-splash", "1"); } catch (e) {}
+        var minMs = seen ? 600 : 2600;
+        var start = Date.now();
+        var done = false;
+        function hide() {
+          if (done || !el) return;
+          done = true;
+          el.classList.add("sp-hide");
+          setTimeout(function () { el.remove(); }, 400);
+        }
+        window.__appReady = function () {
+          setTimeout(hide, Math.max(0, minMs - (Date.now() - start)));
+        };
+        setTimeout(hide, 8000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
