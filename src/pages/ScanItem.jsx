@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeftRight, Camera, PencilLine, Printer, QrCode, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeftRight, Camera, PackageMinus, PackagePlus, PencilLine, Printer, QrCode, RefreshCw, Search, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
@@ -8,23 +8,13 @@ import { sortLocations } from "../lib/locations";
 import StickerPrintDialog from "../components/StickerPrintDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import NumericInput from "../components/NumericInput";
+import QrScanner from "../components/QrScanner";
+import LocationPicker from "../components/LocationPicker";
+import { parseItemIdFromQr } from "../lib/qr";
+import { matchesSearch } from "../lib/search";
 
 function formatNumber(value) {
   return Number(value || 0).toLocaleString("id-ID");
-}
-
-// Ambil item_id dari isi QR: URL ".../scan?item=12" atau angka saja.
-function parseItemIdFromQr(text) {
-  const raw = String(text || "").trim();
-  if (/^\d+$/.test(raw)) return raw;
-  try {
-    const url = new URL(raw);
-    const id = url.searchParams.get("item");
-    if (id && /^\d+$/.test(id)) return id;
-  } catch {
-    // bukan URL
-  }
-  return null;
 }
 
 const QR_STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
@@ -36,13 +26,13 @@ function toQty(value) {
 
 function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, children }) {
   return createPortal(
-    <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/50 p-3" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[105] flex items-end justify-center bg-black/50 sm:items-center sm:p-3" role="dialog" aria-modal="true">
       <form
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
         }}
-        className="max-h-[95vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+        className="sheet-up max-h-[95vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -53,8 +43,8 @@ function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, c
         </div>
         {children}
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700">Batal</button>
-          <button type="submit" disabled={busy} className="flex-1 rounded-lg bg-[#80D927] px-4 py-2.5 text-sm font-semibold text-[#17220C] disabled:opacity-50">{busy ? "Menyimpan..." : submitLabel}</button>
+          <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-sm font-medium text-gray-700">Batal</button>
+          <button type="submit" disabled={busy} className="flex-[2] rounded-xl bg-[#80D927] px-4 py-3 text-base font-bold text-[#17220C] disabled:opacity-50">{busy ? "Menyimpan..." : submitLabel}</button>
         </div>
       </form>
     </div>,
@@ -62,74 +52,7 @@ function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, c
   );
 }
 
-const fieldClass = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
-
-function QrScanner({ onResult }) {
-  const videoRef = useRef(null);
-  const [status, setStatus] = useState("starting");
-
-  useEffect(() => {
-    let stream;
-    let stopped = false;
-    let timer;
-
-    async function start() {
-      if (!("BarcodeDetector" in window)) {
-        setStatus("unsupported");
-        return;
-      }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-        if (stopped) return;
-        const video = videoRef.current;
-        video.srcObject = stream;
-        await video.play();
-        setStatus("scanning");
-        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-        const tick = async () => {
-          if (stopped) return;
-          try {
-            const codes = await detector.detect(video);
-            if (codes.length) {
-              onResult(codes[0].rawValue);
-              return;
-            }
-          } catch {
-            // frame belum siap
-          }
-          timer = setTimeout(tick, 250);
-        };
-        tick();
-      } catch (error) {
-        setStatus(error?.name === "NotAllowedError" ? "denied" : "error");
-      }
-    }
-
-    start();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [onResult]);
-
-  return (
-    <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-xl bg-black">
-        <video ref={videoRef} playsInline muted className="aspect-square w-full object-cover" />
-        <div className="pointer-events-none absolute inset-[18%] rounded-xl border-4 border-white/80" />
-      </div>
-      {status === "starting" && <p className="text-center text-sm text-gray-500">Membuka kamera...</p>}
-      {status === "scanning" && <p className="text-center text-sm text-gray-500">Arahkan kamera ke QR stiker.</p>}
-      {status === "unsupported" && <p className="text-center text-sm text-amber-700">Browser ini tidak mendukung scan QR. Gunakan Chrome Android, atau ketik nomor item di bawah.</p>}
-      {status === "denied" && <p className="text-center text-sm text-red-700">Izin kamera ditolak. Izinkan kamera untuk situs ini di pengaturan Chrome.</p>}
-      {status === "error" && <p className="text-center text-sm text-red-700">Kamera tidak bisa dibuka.</p>}
-    </div>
-  );
-}
+const fieldClass = "w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base";
 
 export default function ScanItem() {
   const [searchParams] = useSearchParams();
@@ -141,9 +64,15 @@ export default function ScanItem() {
   const [actionForm, setActionForm] = useState({});
   const [saving, setSaving] = useState(false);
   const itemId = searchParams.get("item");
+  const moveMode = searchParams.get("action") === "move";
 
-  const [scanning, setScanning] = useState(!itemId);
+  const [scanningRequested, setScanningRequested] = useState(!itemId);
+  const scanning = scanningRequested || !itemId;
+  const setScanning = setScanningRequested;
   const [manualId, setManualId] = useState("");
+  const [catalog, setCatalog] = useState([]);
+  const [pickAction, setPickAction] = useState(null); // "move" | "adjust" | "print" saat item ada di >1 lokasi
+  const autoOpenedRef = useRef("");
   const [item, setItem] = useState(null);
   const [balances, setBalances] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -153,8 +82,24 @@ export default function ScanItem() {
 
   const openItem = useCallback((id) => {
     setScanning(false);
-    navigate(`/scan?item=${id}`);
-  }, [navigate]);
+    setPickAction(null);
+    setManualId("");
+    navigate(`/scan?item=${id}${moveMode ? "&action=move" : ""}`);
+  }, [navigate, moveMode]);
+
+  // Daftar item untuk pencarian manual (tanpa scan).
+  useEffect(() => {
+    let active = true;
+    supabase.from("item_catalog").select("id, brand, size, size_code, gsm, ream_per_box, no_material").eq("is_active", true).order("brand").order("size")
+      .then(({ data }) => { if (active) setCatalog(data || []); });
+    return () => { active = false; };
+  }, []);
+
+  const manualMatches = useMemo(() => {
+    const keyword = manualId.trim();
+    if (!keyword || /^\d+$/.test(keyword)) return [];
+    return catalog.filter((entry) => matchesSearch([entry.brand, entry.size, entry.size_code, entry.gsm, entry.no_material], keyword)).slice(0, 15);
+  }, [catalog, manualId]);
 
   const handleScanResult = useCallback((text) => {
     const id = parseItemIdFromQr(text);
@@ -204,6 +149,46 @@ export default function ScanItem() {
   useEffect(() => {
     if (itemId) loadItem(itemId);
   }, [itemId, loadItem]);
+
+  // Mode "Pindah Lokasi" dari aksi cepat: setelah item terbaca, langsung buka form pindah.
+  useEffect(() => {
+    if (!moveMode || loading || !item || !canManage) return;
+    if (autoOpenedRef.current === String(item.id)) return;
+    autoOpenedRef.current = String(item.id);
+    if (balances.length === 1) openAction("move", balances[0]);
+    else if (balances.length > 1) setPickAction("move");
+  }, [moveMode, loading, item, balances, canManage]);
+
+  function printRow(row) {
+    setStickerJob({
+      item,
+      bottom: row.bottom_good,
+      top: row.top_good,
+      heading: `Stok di ${row.location?.code || row.location_id}`,
+    });
+  }
+
+  // Tombol aksi besar: jika item hanya ada di 1 lokasi langsung jalan, jika lebih minta pilih lokasi.
+  function startAction(type) {
+    if (balances.length === 0) {
+      setNotice({ type: "error", message: "Item ini tidak punya stok di lokasi mana pun." });
+      return;
+    }
+    if (balances.length === 1) {
+      setPickAction(null);
+      if (type === "print") printRow(balances[0]);
+      else openAction(type, balances[0]);
+      return;
+    }
+    setPickAction(type);
+  }
+
+  function chooseRow(row) {
+    const type = pickAction;
+    setPickAction(null);
+    if (type === "print") printRow(row);
+    else openAction(type, row);
+  }
 
   function openAction(type, row) {
     setAction({ type, row });
@@ -284,19 +269,21 @@ export default function ScanItem() {
   const totalBottom = balances.reduce((sum, row) => sum + Number(row.bottom_good || 0), 0);
   const totalTop = balances.reduce((sum, row) => sum + Number(row.top_good || 0), 0);
 
+  const pickLabels = { move: "pindah", adjust: "koreksi", print: "cetak stikernya" };
+
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="rounded-xl bg-green-50 p-2.5 text-[#426f21]"><QrCode size={25} /></div>
+          <div className={`rounded-xl p-2.5 ${moveMode ? "bg-purple-50 text-purple-700" : "bg-green-50 text-[#426f21]"}`}>{moveMode ? <ArrowLeftRight size={25} /> : <QrCode size={25} />}</div>
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">Scan QR</h1>
-            <p className="text-sm text-gray-500">Scan stiker untuk melihat stok item.</p>
+            <h1 className="text-2xl font-bold text-gray-800">{moveMode ? "Pindah Lokasi" : "Scan QR"}</h1>
+            <p className="text-sm text-gray-500">{moveMode ? "Scan stiker item yang akan dipindah." : "Scan stiker untuk melihat stok item."}</p>
           </div>
         </div>
         {!scanning && (
-          <button type="button" onClick={() => setScanning(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#80D927] px-3 py-2.5 text-sm font-semibold text-[#17220C]">
-            <Camera size={17} /> Scan
+          <button type="button" onClick={() => setScanning(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#D4A017] px-3 py-2.5 text-sm font-semibold text-[#2B2005]">
+            <Camera size={17} /> Scan lagi
           </button>
         )}
       </div>
@@ -305,17 +292,30 @@ export default function ScanItem() {
         <section className="space-y-3 rounded-xl border bg-white p-4">
           <QrScanner onResult={handleScanResult} />
           <form
-            className="flex gap-2"
+            className="relative"
             onSubmit={(event) => {
               event.preventDefault();
-              if (/^\d+$/.test(manualId.trim())) openItem(manualId.trim());
+              const keyword = manualId.trim();
+              if (/^\d+$/.test(keyword)) openItem(keyword);
+              else if (manualMatches.length === 1) openItem(manualMatches[0].id);
             }}
           >
-            <input value={manualId} onChange={(event) => setManualId(event.target.value)} inputMode="numeric" placeholder="Atau ketik nomor item" className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-            <button type="submit" className="rounded-lg border px-3 py-2 text-gray-700" aria-label="Buka item"><Search size={17} /></button>
+            <Search size={16} className="absolute left-3 top-3.5 text-gray-400" />
+            <input value={manualId} onChange={(event) => setManualId(event.target.value)} enterKeyHint="search" placeholder="Atau cari item: brand / size / GSM / nomor item" className="w-full rounded-lg border border-gray-300 py-3 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" />
+            {manualMatches.length > 0 && (
+              <div className="mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                {manualMatches.map((entry) => (
+                  <button key={entry.id} type="button" onClick={() => openItem(entry.id)} className="flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50">
+                    <span className="text-sm font-semibold text-gray-800">{entry.brand} – {entry.size}{entry.size_code ? ` (${entry.size_code})` : ""}</span>
+                    <span className="text-xs text-gray-500">GSM {entry.gsm ?? "-"} · {entry.ream_per_box ?? "-"} R/B · Material {entry.no_material || "-"} · #{entry.id}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {manualId.trim() && !/^\d+$/.test(manualId.trim()) && manualMatches.length === 0 && <p className="mt-1 text-xs text-gray-500">Item tidak ditemukan.</p>}
           </form>
           {itemId && (
-            <button type="button" onClick={() => setScanning(false)} className="w-full rounded-lg border px-3 py-2 text-sm text-gray-700">Batal</button>
+            <button type="button" onClick={() => setScanning(false)} className="w-full rounded-lg border px-3 py-2.5 text-sm text-gray-700">Batal</button>
           )}
         </section>
       )}
@@ -341,44 +341,47 @@ export default function ScanItem() {
                 <div className="rounded-lg bg-gray-50 p-3"><p className="text-xs text-gray-500">Total Top</p><p className="text-xl font-bold">{formatNumber(totalTop)}</p></div>
               </div>
 
+              {pickAction && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-purple-300 bg-purple-50 px-3 py-2.5 text-sm font-semibold text-purple-800">
+                  <span>Pilih lokasi asal yang mau {pickLabels[pickAction]} 👇</span>
+                  <button type="button" onClick={() => setPickAction(null)} className="rounded-lg p-1 text-purple-700" aria-label="Batal pilih"><X size={16} /></button>
+                </div>
+              )}
+
               <div>
                 <p className="mb-2 text-sm font-semibold text-gray-700">Stok per lokasi</p>
                 {balances.length === 0 && <p className="text-sm text-gray-500">Tidak ada stok di lokasi mana pun.</p>}
                 <ul className="divide-y rounded-lg border">
                   {balances.map((row) => (
-                    <li key={row.location_id} className="flex items-center justify-between gap-3 p-3">
+                    <li key={row.location_id} className={`flex items-center justify-between gap-3 p-3 ${pickAction ? "bg-purple-50/40" : ""}`}>
                       <div>
                         <p className="font-semibold text-gray-800">{row.location?.code || `Lokasi ${row.location_id}`}</p>
                         <p className="text-xs text-gray-500">
                           Bottom {formatNumber(row.bottom_good)} · Top {formatNumber(row.top_good)}
                         </p>
                       </div>
-                      <div className="flex shrink-0 gap-1">
-                      {canManage && (
-                        <>
-                          <button type="button" onClick={() => openAction("move", row)} title="Pindah lokasi" className="rounded-lg border p-2 text-blue-700"><ArrowLeftRight size={17} /></button>
-                          <button type="button" onClick={() => openAction("adjust", row)} title="Koreksi saldo" className="rounded-lg border p-2 text-amber-700"><PencilLine size={17} /></button>
-                        </>
+                      {pickAction ? (
+                        <button type="button" onClick={() => chooseRow(row)} className="shrink-0 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
+                      ) : (
+                        <button type="button" onClick={() => printRow(row)} title="Cetak stiker" className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setStickerJob({
-                          item,
-                          bottom: row.bottom_good,
-                          top: row.top_good,
-                          heading: `Stok di ${row.location?.code || row.location_id}`,
-                        })}
-                        title="Cetak stiker"
-                        className="rounded-lg border p-2 text-gray-700"
-                      >
-                        <Printer size={17} />
-                      </button>
-                      </div>
                     </li>
                   ))}
                 </ul>
               </div>
-              {canManage && <p className="text-xs text-gray-400">Tombol biru = pindah lokasi, kuning = koreksi saldo, printer = cetak stiker.</p>}
+
+              {canManage && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-500">Mau apa?</p>
+                  <button type="button" onClick={() => startAction("move")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
+                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-green-700" /> Stok In</button>
+                    <button type="button" onClick={() => startAction("adjust")} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PencilLine size={18} className="text-amber-600" /> Koreksi saldo</button>
+                    <button type="button" onClick={() => startAction("print")} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><Printer size={18} /> Cetak ulang</button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </section>
@@ -393,15 +396,16 @@ export default function ScanItem() {
           onSubmit={submitAction}
           submitLabel="Pindahkan"
         >
-          <label className="block space-y-1 text-sm">
+          <div className="block space-y-1 text-sm">
             <span className="font-medium">Lokasi tujuan</span>
-            <select className={fieldClass} value={actionForm.destination} onChange={(event) => setActionForm((f) => ({ ...f, destination: event.target.value }))}>
-              <option value="">Pilih lokasi</option>
-              {allLocations.filter((location) => location.id !== action.row.location_id).map((location) => (
-                <option key={location.id} value={location.id}>{location.code}{location.description ? ` - ${location.description}` : ""}</option>
-              ))}
-            </select>
-          </label>
+            <LocationPicker
+              title="Pilih lokasi tujuan"
+              placeholder="Pilih lokasi tujuan"
+              value={actionForm.destination}
+              onChange={(value) => setActionForm((f) => ({ ...f, destination: value }))}
+              options={allLocations.filter((location) => location.id !== action.row.location_id).map((location) => ({ value: String(location.id), code: location.code, description: location.description }))}
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 text-sm"><span className="font-medium">Bottom dipindah</span><NumericInput className={fieldClass} value={actionForm.bottom} onChange={(event) => setActionForm((f) => ({ ...f, bottom: event.target.value }))} /></label>
             <label className="space-y-1 text-sm"><span className="font-medium">Top dipindah</span><NumericInput className={fieldClass} value={actionForm.top} onChange={(event) => setActionForm((f) => ({ ...f, top: event.target.value }))} /></label>
