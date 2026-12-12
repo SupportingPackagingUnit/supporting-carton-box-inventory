@@ -275,7 +275,7 @@ export default function ScanItem() {
     <div className="mx-auto max-w-xl space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className={`rounded-xl p-2.5 ${moveMode ? "bg-purple-50 text-purple-700" : "bg-green-50 text-[#426f21]"}`}>{moveMode ? <ArrowLeftRight size={25} /> : <QrCode size={25} />}</div>
+          <div className={`rounded-xl p-2.5 ${moveMode ? "bg-[#B08A5A]/15 text-[#7A5A35]" : "bg-green-50 text-[#426f21]"}`}>{moveMode ? <ArrowLeftRight size={25} /> : <QrCode size={25} />}</div>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">{moveMode ? "Pindah Lokasi" : "Scan QR"}</h1>
             <p className="text-sm text-gray-500">{moveMode ? "Scan stiker item yang akan dipindah." : "Scan stiker untuk melihat stok item."}</p>
@@ -342,9 +342,9 @@ export default function ScanItem() {
               </div>
 
               {pickAction && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-purple-300 bg-purple-50 px-3 py-2.5 text-sm font-semibold text-purple-800">
+                <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#B08A5A] bg-[#B08A5A]/10 px-3 py-2.5 text-sm font-semibold text-[#5E4528]">
                   <span>Pilih lokasi asal yang mau {pickLabels[pickAction]} 👇</span>
-                  <button type="button" onClick={() => setPickAction(null)} className="ui-btn rounded-lg p-1 text-purple-700" aria-label="Batal pilih"><X size={16} /></button>
+                  <button type="button" onClick={() => setPickAction(null)} className="ui-btn rounded-lg p-1 text-[#7A5A35]" aria-label="Batal pilih"><X size={16} /></button>
                 </div>
               )}
 
@@ -353,7 +353,7 @@ export default function ScanItem() {
                 {balances.length === 0 && <p className="text-sm text-gray-500">Tidak ada stok di lokasi mana pun.</p>}
                 <ul className="divide-y rounded-lg border">
                   {balances.map((row) => (
-                    <li key={row.location_id} className={`flex items-center justify-between gap-3 p-3 ${pickAction ? "bg-purple-50/40" : ""}`}>
+                    <li key={row.location_id} className={`flex items-center justify-between gap-3 p-3 ${pickAction ? "bg-[#B08A5A]/10" : ""}`}>
                       <div>
                         <p className="font-semibold text-gray-800">{row.location?.code || `Lokasi ${row.location_id}`}</p>
                         <p className="text-xs text-gray-500">
@@ -361,7 +361,7 @@ export default function ScanItem() {
                         </p>
                       </div>
                       {pickAction ? (
-                        <button type="button" onClick={() => chooseRow(row)} className="ui-btn shrink-0 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
+                        <button type="button" onClick={() => chooseRow(row)} className="ui-btn shrink-0 rounded-lg bg-[#8F6D43] px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
                       ) : (
                         <button type="button" onClick={() => printRow(row)} title="Cetak stiker" className="ui-btn inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
                       )}
@@ -373,10 +373,10 @@ export default function ScanItem() {
               {canManage && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-500">Mau apa?</p>
-                  <button type="button" onClick={() => startAction("move")} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
-                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
+                  <button type="button" onClick={() => startAction("move")} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#8F6D43] py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
+                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#A9472A] py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
                   <div className="grid grid-cols-3 gap-2">
-                    <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-green-700" /> Stok In</button>
+                    <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-[#556B2F]" /> Stok In</button>
                     <button type="button" onClick={() => startAction("adjust")} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PencilLine size={18} className="text-amber-600" /> Koreksi saldo</button>
                     <button type="button" onClick={() => startAction("print")} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><Printer size={18} /> Cetak ulang</button>
                   </div>

@@ -716,7 +716,7 @@ export default function StockIn() {
             <button
               type="submit"
               disabled={saving || loading || !locationsReady || !selectedLocationId}
-              className="ui-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#5FAE17] px-6 py-3.5 text-base font-bold text-white hover:bg-[#4E9A12] disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#6B8735] px-6 py-3.5 text-base font-bold text-white hover:bg-[#556B2F] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {editingId ? <Save size={18} /> : <PackagePlus size={18} />}
               {saving

@@ -9,10 +9,10 @@ const fmt = (value) => Number(value || 0).toLocaleString("id-ID");
 const timeOf = (value) => new Date(value).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 
 const TILES = [
-  { label: "Stok In", hint: "Barang datang + stiker", path: "/stock-in", Icon: PackagePlus, className: "bg-gradient-to-br from-[#6CC21C] to-[#4E9A12] text-white" },
-  { label: "Stok Out", hint: "Keluar ke tujuan", path: "/stock-out", Icon: PackageMinus, className: "bg-gradient-to-br from-red-500 to-red-700 text-white" },
-  { label: "Pindah Lokasi", hint: "Scan stiker → pindah", path: "/scan?action=move", Icon: ArrowLeftRight, className: "bg-gradient-to-br from-purple-500 to-purple-700 text-white" },
-  { label: "Stock Take", hint: "Hitung fisik", path: "/stock-take", Icon: ClipboardList, className: "bg-gradient-to-br from-blue-500 to-blue-700 text-white" },
+  { label: "Stok In", hint: "Barang datang + stiker", path: "/stock-in", Icon: PackagePlus, className: "bg-gradient-to-br from-[#7C9A3D] to-[#556B2F] text-white" },
+  { label: "Stok Out", hint: "Keluar ke tujuan", path: "/stock-out", Icon: PackageMinus, className: "bg-gradient-to-br from-[#C2552D] to-[#8B3A1E] text-white" },
+  { label: "Pindah Lokasi", hint: "Scan stiker → pindah", path: "/scan?action=move", Icon: ArrowLeftRight, className: "bg-gradient-to-br from-[#B08A5A] to-[#7A5A35] text-white" },
+  { label: "Stock Take", hint: "Hitung fisik", path: "/stock-take", Icon: ClipboardList, className: "bg-gradient-to-br from-[#2F6F7E] to-[#1D4A55] text-white" },
 ];
 
 export default function Home() {
@@ -133,14 +133,14 @@ export default function Home() {
         <div className="space-y-2">
           {recent.map((row) => (
             <div key={row.key} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${row.type === "in" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${row.type === "in" ? "bg-[#7C9A3D]/15 text-[#556B2F]" : "bg-[#C2552D]/15 text-[#8B3A1E]"}`}>
                 {row.type === "in" ? <PackagePlus size={20} /> : <PackageMinus size={20} />}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-gray-800">{row.title}</p>
                 <p className="truncate text-xs text-gray-500">{row.sub}</p>
               </div>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${row.type === "in" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-700"}`}>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${row.type === "in" ? "bg-[#7C9A3D]/15 text-[#556B2F]" : "bg-[#C2552D]/15 text-[#8B3A1E]"}`}>
                 {row.type === "in" ? "+" : "−"}B {fmt(row.bottom)} / T {fmt(row.top)}
               </span>
             </div>

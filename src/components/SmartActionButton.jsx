@@ -9,11 +9,11 @@ const DRAG_THRESHOLD = 6;
 const STORAGE_KEY = "ccbox_smart_button_position";
 
 const SMART_ACTIONS = [
-  { key: "in", label: "Stok In", path: "/stock-in", Icon: PackagePlus, color: "bg-[#5FAE17] text-white" },
-  { key: "out", label: "Stok Out", path: "/stock-out", Icon: PackageMinus, color: "bg-red-600 text-white" },
-  { key: "move", label: "Pindah Lokasi", path: "/scan?action=move", Icon: ArrowLeftRight, color: "bg-purple-600 text-white" },
+  { key: "in", label: "Stok In", path: "/stock-in", Icon: PackagePlus, color: "bg-gradient-to-br from-[#7C9A3D] to-[#556B2F] text-white" },
+  { key: "out", label: "Stok Out", path: "/stock-out", Icon: PackageMinus, color: "bg-gradient-to-br from-[#C2552D] to-[#8B3A1E] text-white" },
+  { key: "move", label: "Pindah Lokasi", path: "/scan?action=move", Icon: ArrowLeftRight, color: "bg-gradient-to-br from-[#B08A5A] to-[#7A5A35] text-white" },
   { key: "scan", label: "Scan QR", path: "/scan", Icon: QrCode, color: "bg-[#D4A017] text-[#2B2005]" },
-  { key: "take", label: "Stock Take", path: "/stock-take", Icon: ClipboardList, color: "bg-blue-600 text-white" },
+  { key: "take", label: "Stock Take", path: "/stock-take", Icon: ClipboardList, color: "bg-gradient-to-br from-[#2F6F7E] to-[#1D4A55] text-white" },
   { key: "stock", label: "Cek Stok", path: "/inventory", Icon: Boxes, color: "bg-white text-[#171B19]" },
 ];
 
@@ -129,7 +129,7 @@ export default function SmartActionButton() {
           className={`ui-btn fixed z-[90] flex select-none items-center justify-center rounded-[20px] bg-[#171B19]/80 shadow-xl shadow-black/30 backdrop-blur-md ${dragging ? "scale-110 opacity-100" : "opacity-85 transition-[left,top] duration-300 ease-out"}`}
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/40 bg-white/15">
-            <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[#9BEE56] to-[#5FAE17] shadow-inner" />
+            <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[#A3BD5B] to-[#556B2F] shadow-inner" />
           </span>
         </button>
       )}
