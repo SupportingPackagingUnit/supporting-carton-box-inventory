@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { Footprints, LocateFixed, MapPin, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
@@ -47,45 +46,52 @@ export default function MiniMap() {
   const pinchRef = useRef(null);
   const clampZoom = (value) => Math.min(8, Math.max(0.25, value));
 
-  const loadMapData = useCallback(async () => {
-    if (!user?.id || !profile?.is_active) {
-      setPositions([]);
-      setLocations([]);
-      setLoading(false);
-      return;
-    }
+  const isSignedIn = Boolean(user?.id && profile?.is_active);
 
+  const loadMapData = useCallback(async () => {
     setRefreshing(true);
     setError("");
 
     try {
-      const locationResult = await supabase
-        .from("locations")
-        .select("id, code, description, location_type, is_active")
-        .eq("is_active", true)
-        .eq("location_type", "storage")
-        .order("code");
-      if (locationResult.error) throw locationResult.error;
+      let locationRows = [];
+      const balanceRows = [];
+      let publicItems = null;
 
-      const locationRows = locationResult.data || [];
+      if (isSignedIn) {
+        const locationResult = await supabase
+          .from("locations")
+          .select("id, code, description, location_type, is_active")
+          .eq("is_active", true)
+          .eq("location_type", "storage")
+          .order("code");
+        if (locationResult.error) throw locationResult.error;
+        locationRows = locationResult.data || [];
+
+        const pageSize = 1000;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error: balanceError } = await supabase
+            .from("inventory_position_balances")
+            .select("id, position_id, item_id, qty_bottom, qty_top, storage_positions!inner(id, location_id, column_code, row_number, level_number)")
+            .order("id")
+            .range(offset, offset + pageSize - 1);
+          if (balanceError) throw balanceError;
+          balanceRows.push(...(data || []));
+          if (!data || data.length < pageSize) break;
+        }
+      } else {
+        // Tanpa login: data baca-saja lewat fungsi publik.
+        const { data, error: publicError } = await supabase.rpc("get_public_mini_map");
+        if (publicError) throw publicError;
+        locationRows = data?.locations || [];
+        balanceRows.push(...(data?.balances || []));
+        publicItems = data?.items || [];
+      }
+
       const locationMap = new Map(locationRows.map((location) => [
         Number(location.id),
         location,
       ]));
       setLocations(locationRows);
-
-      const balanceRows = [];
-      const pageSize = 1000;
-      for (let offset = 0; ; offset += pageSize) {
-        const { data, error: balanceError } = await supabase
-          .from("inventory_position_balances")
-          .select("id, position_id, item_id, qty_bottom, qty_top, storage_positions!inner(id, location_id, column_code, row_number, level_number)")
-          .order("id")
-          .range(offset, offset + pageSize - 1);
-        if (balanceError) throw balanceError;
-        balanceRows.push(...(data || []));
-        if (!data || data.length < pageSize) break;
-      }
 
       const activeBalanceRows = balanceRows.filter((row) => {
         const position = Array.isArray(row.storage_positions)
@@ -96,8 +102,8 @@ export default function MiniMap() {
           && (Number(row.qty_bottom) > 0 || Number(row.qty_top) > 0);
       });
       const itemIds = [...new Set(activeBalanceRows.map((row) => Number(row.item_id)))];
-      const catalogRows = [];
-      for (let offset = 0; offset < itemIds.length; offset += 500) {
+      const catalogRows = publicItems ? [...publicItems] : [];
+      for (let offset = 0; !publicItems && offset < itemIds.length; offset += 500) {
         const ids = itemIds.slice(offset, offset + 500);
         const { data, error: itemError } = await supabase
           .from("item_catalog")
@@ -160,7 +166,7 @@ export default function MiniMap() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.is_active, user?.id]);
+  }, [isSignedIn]);
 
   useEffect(() => {
     if (!authLoading) loadMapData();
@@ -333,23 +339,6 @@ export default function MiniMap() {
     return (
       <main className="fixed inset-0 grid place-items-center bg-[#f5f7f4] p-6 text-sm text-gray-600">
         Memuat akses Mini Map...
-      </main>
-    );
-  }
-
-  if (!user || !profile?.is_active) {
-    return (
-      <main className="fixed inset-0 grid place-items-center bg-[#f5f7f4] p-6">
-        <section className="max-w-md rounded-2xl border bg-white p-6 text-center shadow-sm">
-          <MapPin className="mx-auto mb-3 text-green-700" size={30} />
-          <h1 className="text-lg font-bold text-gray-900">Mini Map membutuhkan login</h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Data posisi dan saldo gudang hanya tersedia bagi pengguna aktif yang sudah masuk.
-          </p>
-          <Link to="/login" className="mt-4 inline-flex rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white">
-            Masuk
-          </Link>
-        </section>
       </main>
     );
   }
