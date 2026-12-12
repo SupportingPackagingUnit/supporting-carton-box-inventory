@@ -18,6 +18,7 @@ import MiniMap from "./pages/MiniMap";
 import ScanItem from "./pages/ScanItem";
 import PublicItemInfo from "./pages/PublicItemInfo";
 import Home from "./pages/Home";
+import BackExitGuard from "./components/BackExitGuard";
 
 const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
 
@@ -194,6 +195,7 @@ VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key`}
   return (
     <AuthProvider>
       <AppRoutes />
+      <BackExitGuard />
     </AuthProvider>
   );
 }

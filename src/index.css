@@ -496,3 +496,8 @@ a.ui-btn {
   line-height: revert-layer;
   font-weight: revert-layer;
 }
+
+/* Pesan "Tekan sekali lagi untuk keluar". */
+.exit-toast {
+  animation: sheet-up 200ms ease-out both;
+}
