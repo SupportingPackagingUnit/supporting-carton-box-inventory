@@ -5,8 +5,7 @@ import {
   PackageCheck,
   Layers3,
   Scale,
-  PackagePlus,
-  PackageMinus,
+  SlidersHorizontal,
   Search,
   RefreshCw,
   AlertCircle,
@@ -24,9 +23,8 @@ import {
   Info,
   CheckCircle2,
   Printer,
-  QrCode,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
@@ -96,10 +94,9 @@ function EmptyImage({ small = false }) {
 }
 
 export default function Inventory() {
-  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     isSuperAdmin,
-    isForkliftOperator,
     session,
     loading: authLoading,
   } = useAuth();
@@ -113,7 +110,8 @@ export default function Inventory() {
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("q") || "");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [brandFilter, setBrandFilter] = useState("");
   const [sizeFilter, setSizeFilter] = useState("");
   const [gsmFilter, setGsmFilter] = useState("");
@@ -775,6 +773,95 @@ export default function Inventory() {
     (location) => location.bottom > 0 || location.top > 0,
   );
 
+  const selectedLocation = locations.find((location) => String(location.id) === locationFilter);
+  const stockFilterLabels = {
+    bottom: "Bottom tersedia",
+    top: "Top tersedia",
+    both: "Bottom dan Top tersedia",
+    complete: "Complete Sets tersedia",
+    empty: "Stok kosong",
+  };
+  const activeFilterChips = [
+    brandFilter && { key: "brand", label: brandFilter, clear: () => setBrandFilter("") },
+    sizeFilter && { key: "size", label: sizeFilter, clear: () => setSizeFilter("") },
+    gsmFilter && { key: "gsm", label: `${gsmFilter} GSM`, clear: () => setGsmFilter("") },
+    locationFilter && { key: "location", label: `Lokasi ${selectedLocation?.code || locationFilter}`, clear: () => setLocationFilter("") },
+    stockFilter !== "all" && { key: "stock", label: stockFilterLabels[stockFilter] || stockFilter, clear: () => setStockFilter("all") },
+  ].filter(Boolean);
+
+  const filterControls = (
+    <>
+            <select
+              value={brandFilter}
+              onChange={(event) => setBrandFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="">Semua Brand</option>
+
+              {brands.map((brand) => (
+                <option key={brand} value={brand}>
+                  {brand}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sizeFilter}
+              onChange={(event) => setSizeFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="">Semua Size</option>
+
+              {sizes.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={gsmFilter}
+              onChange={(event) => setGsmFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="">Semua GSM</option>
+
+              {gsms.map((gsm) => (
+                <option key={gsm} value={gsm}>
+                  {gsm} GSM
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={locationFilter}
+              onChange={(event) => setLocationFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="">Semua Lokasi</option>
+
+              {locations.map((location) => (
+                <option key={location.id} value={String(location.id)}>
+                  {location.code}{location.description ? ` - ${location.description}` : ""}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={stockFilter}
+              onChange={(event) => setStockFilter(event.target.value)}
+              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+            >
+              <option value="all">Semua Ketersediaan</option>
+              <option value="bottom">Bottom tersedia</option>
+              <option value="top">Top tersedia</option>
+              <option value="both">Bottom dan Top tersedia</option>
+              <option value="complete">Complete Sets tersedia</option>
+              <option value="empty">Stok kosong</option>
+            </select>
+              </>
+  );
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -899,77 +986,46 @@ export default function Inventory() {
             />
           </div>
 
-          {/* Filters */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <select
-              value={brandFilter}
-              onChange={(event) => setBrandFilter(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
+          {/* Filters: di HP diringkas jadi tombol Filter + chip; isi pilihan tetap sama. */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setFilterSheetOpen(true)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold ${activeFilterChips.length ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-300 bg-white text-gray-700"}`}
             >
-              <option value="">Semua Brand</option>
-
-              {brands.map((brand) => (
-                <option key={brand} value={brand}>
-                  {brand}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={sizeFilter}
-              onChange={(event) => setSizeFilter(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
-            >
-              <option value="">Semua Size</option>
-
-              {sizes.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={gsmFilter}
-              onChange={(event) => setGsmFilter(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
-            >
-              <option value="">Semua GSM</option>
-
-              {gsms.map((gsm) => (
-                <option key={gsm} value={gsm}>
-                  {gsm} GSM
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={locationFilter}
-              onChange={(event) => setLocationFilter(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
-            >
-              <option value="">Semua Lokasi</option>
-
-              {locations.map((location) => (
-                <option key={location.id} value={String(location.id)}>
-                  {location.code}{location.description ? ` - ${location.description}` : ""}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={stockFilter}
-              onChange={(event) => setStockFilter(event.target.value)}
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"
-            >
-              <option value="all">Semua Ketersediaan</option>
-              <option value="bottom">Bottom tersedia</option>
-              <option value="top">Top tersedia</option>
-              <option value="both">Bottom dan Top tersedia</option>
-              <option value="complete">Complete Sets tersedia</option>
-              <option value="empty">Stok kosong</option>
-            </select>
+              <SlidersHorizontal size={14} />
+              Filter{activeFilterChips.length ? ` (${activeFilterChips.length})` : ""}
+            </button>
+            {activeFilterChips.map((chip) => (
+              <button key={chip.key} type="button" onClick={chip.clear} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#80D927] bg-[#80D927]/15 px-3 py-2 text-xs font-semibold text-[#2F5A12]">
+                {chip.label}
+                <X size={13} />
+              </button>
+            ))}
           </div>
+
+          <div className="hidden gap-3 sm:grid sm:grid-cols-2 xl:grid-cols-5">
+            {filterControls}
+          </div>
+
+          {filterSheetOpen && createPortal(
+            <div className="fixed inset-0 z-[110] flex items-end bg-black/50" role="dialog" aria-modal="true" aria-label="Filter stok" onMouseDown={(event) => { if (event.target === event.currentTarget) setFilterSheetOpen(false); }}>
+              <div className="sheet-up w-full space-y-3 rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-gray-800">Filter stok</h2>
+                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="rounded-lg p-2 text-gray-500" aria-label="Tutup filter"><X size={20} /></button>
+                </div>
+                <div className="grid grid-cols-1 gap-3 [&_select]:py-3 [&_select]:text-base">
+                  {filterControls}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={clearFilters} className="flex-1 rounded-xl border border-gray-300 py-3 text-sm font-semibold text-gray-700">Reset</button>
+                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="flex-[2] rounded-xl bg-[#80D927] py-3 text-sm font-bold text-[#17220C]">Tampilkan {filteredItems.length} item</button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
@@ -1027,7 +1083,58 @@ export default function Inventory() {
           </div>
         ) : (
           <>
-            <div className="max-h-[65vh] min-h-[320px] overflow-auto overscroll-contain rounded-b-xl">
+            {/* HP: satu item = satu kartu, tidak perlu geser ke samping. */}
+            <ul className="divide-y divide-gray-100 md:hidden">
+              {filteredItems.map((item) => {
+                const primaryImage = item.images.find((image) => image.is_primary) || item.images[0];
+                const hasBottom = item.bottom > 0;
+                const hasTop = item.top > 0;
+                return (
+                  <li key={item.id}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => { setActionError(""); setSuccessMessage(""); setSelectedItem(item); }}
+                      onKeyDown={(event) => { if (event.key === "Enter") { setActionError(""); setSuccessMessage(""); setSelectedItem(item); } }}
+                      className="flex items-center gap-3 px-4 py-3 active:bg-[#80D927]/10"
+                    >
+                      <button
+                        type="button"
+                        title="Lihat foto desain"
+                        onClick={(event) => { event.stopPropagation(); openImageViewer(item); }}
+                        className="shrink-0 rounded-lg"
+                      >
+                        {primaryImage ? (
+                          <img src={primaryImage.url} alt={`${item.brand} ${item.size}`} className="h-14 w-14 rounded-lg border border-gray-200 object-cover" />
+                        ) : (
+                          <EmptyImage small />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="truncate font-bold text-gray-900">{item.brand}</p>
+                          {hasBottom && hasTop ? (
+                            <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">Lengkap</span>
+                          ) : hasBottom || hasTop ? (
+                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Sebagian</span>
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-500">Kosong</span>
+                          )}
+                        </div>
+                        <p className="truncate text-xs text-gray-500">{item.size} · {formatNumber(item.gsm)} GSM · {formatNumber(item.ream_per_box)} R/B</p>
+                        <div className="mt-1.5 flex gap-4 text-sm tabular-nums">
+                          <span className="text-gray-500">Bottom <b className="text-base text-gray-900">{formatNumber(item.bottom)}</b></span>
+                          <span className="text-gray-500">Top <b className="text-base text-gray-900">{formatNumber(item.top)}</b></span>
+                        </div>
+                      </div>
+                      <ChevronRight size={18} className="shrink-0 text-gray-300" />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="hidden max-h-[65vh] min-h-[320px] overflow-auto overscroll-contain rounded-b-xl md:block">
               <table className="w-full min-w-[760px] text-sm">
                 <thead className="text-xs uppercase tracking-wide text-gray-600">
                   <tr>
@@ -1163,8 +1270,8 @@ export default function Inventory() {
 
             <div className="border-t border-gray-200 px-5 py-3 text-xs text-gray-500">
               Menampilkan {filteredItems.length} dari {items.length} item aktif.
-              Gulir area tabel untuk melihat item; header kolom tetap terlihat.
-              Klik baris untuk melihat detail, atau klik foto untuk membuka galeri.
+              <span className="hidden md:inline">Gulir area tabel untuk melihat item; header kolom tetap terlihat. </span>
+              Ketuk item untuk melihat detail per lokasi, atau ketuk foto untuk membuka galeri.
             </div>
           </>
         )}
@@ -1689,35 +1796,6 @@ export default function Inventory() {
         </div>
       )}
 
-      {!isForkliftOperator && <div className="fixed bottom-5 right-5 z-30 flex flex-col gap-3 sm:bottom-7 sm:right-7">
-        <button
-          type="button"
-          onClick={() => navigate("/scan")}
-          aria-label="Buka Scan QR"
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#D4A017] px-5 text-sm font-semibold text-[#2B2005] shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#C29113] hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D4A017]/40"
-        >
-          <QrCode size={19} />
-          Scan
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate("/stock-in")}
-          aria-label="Buka halaman Stok In"
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#80D927] px-5 text-sm font-semibold text-[#17220C] shadow-lg shadow-black/15 transition hover:-translate-y-0.5 hover:bg-[#70C21F] hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#80D927]/40"
-        >
-          <PackagePlus size={19} />
-          Stok In
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate("/stock-out")}
-          aria-label="Buka halaman Stok Out"
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-red-600 px-5 text-sm font-semibold text-white shadow-lg shadow-black/20 transition hover:-translate-y-0.5 hover:bg-red-700 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-500/40"
-        >
-          <PackageMinus size={19} />
-          Stok Out
-        </button>
-      </div>}
       {stickerJob && <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />}
     </div>
   );

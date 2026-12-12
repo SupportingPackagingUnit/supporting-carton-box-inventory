@@ -14,12 +14,22 @@ import {
   ChevronDown,
   ArrowLeftRight,
   CalendarDays,
+  Home,
+  PackagePlus,
+  PackageMinus,
+  QrCode,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import BottomNav from "../components/BottomNav";
+import SmartActionButton from "../components/SmartActionButton";
 
 const menuItems = [
-  { label: "Stock Inventory", path: "/", icon: Boxes, stockOperatorOnly: true },
+  { label: "Beranda", path: "/", icon: Home, stockOperatorOnly: true },
+  { label: "Stock Inventory", path: "/inventory", icon: Boxes, stockOperatorOnly: true },
+  { label: "Stock In", path: "/stock-in", icon: PackagePlus, stockOperatorOnly: true },
+  { label: "Stock Out", path: "/stock-out", icon: PackageMinus, stockOperatorOnly: true },
+  { label: "Scan QR", path: "/scan", icon: QrCode, stockOperatorOnly: true },
   { label: "Pergerakan Stok", path: "/stock-movements", icon: ArrowLeftRight, movementOperatorOnly: true },
   { label: "Stock Take", path: "/stock-take", icon: ClipboardList, stockOperatorOnly: true },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History, stockOperatorOnly: true },
@@ -56,7 +66,9 @@ export default function MainLayout() {
   }, []);
 
   const pageTitles = {
-    "/": "Stock Inventory",
+    "/": "Beranda",
+    "/inventory": "Stock Inventory",
+    "/scan": "Scan QR",
     "/stock-in": "Stock In",
     "/stock-out": "Stock Out",
     "/stock-take": "Stock Take",
@@ -261,12 +273,15 @@ export default function MainLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-3 sm:p-5 lg:p-6">
+        <main className={`flex-1 p-3 sm:p-5 lg:p-6 ${canManageStock ? "pb-28 lg:pb-6" : ""}`}>
           <div key={location.pathname} className="app-page-enter">
             <Outlet />
           </div>
         </main>
       </div>
+
+      {canManageStock && <BottomNav onMore={() => setSidebarOpen(true)} />}
+      {canManageStock && <SmartActionButton />}
     </div>
   );
 }

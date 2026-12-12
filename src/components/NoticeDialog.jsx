@@ -24,9 +24,9 @@ export default function NoticeDialog({ type, message, onClose }) {
   if (!message) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="notice-dialog-title">
-      <div className={`w-full max-w-sm rounded-2xl border-t-8 bg-white p-6 text-center shadow-2xl ${success ? "border-green-500" : "border-red-500"}`}>
-        <div className={`mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full ${success ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"}`}>
+    <div className="notice-backdrop fixed inset-0 z-[150] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="notice-dialog-title">
+      <div className={`notice-pop w-full max-w-sm rounded-2xl border-t-8 bg-white p-6 text-center shadow-2xl ${success ? "border-green-500" : "border-red-500"}`}>
+        <div className={`notice-icon mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full ${success ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600"}`}>
           {success ? <CheckCircle2 size={40} /> : <AlertCircle size={40} />}
         </div>
         <h2 id="notice-dialog-title" className={`text-xl font-bold ${success ? "text-green-700" : "text-red-700"}`}>

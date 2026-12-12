@@ -17,6 +17,7 @@ import StockMovements from "./pages/StockMovements";
 import MiniMap from "./pages/MiniMap";
 import ScanItem from "./pages/ScanItem";
 import PublicItemInfo from "./pages/PublicItemInfo";
+import Home from "./pages/Home";
 
 const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
 
@@ -108,7 +109,9 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<ProtectedRoute stockOperatorOnly><Inventory /></ProtectedRoute>} />
+        <Route index element={<ProtectedRoute stockOperatorOnly><Home /></ProtectedRoute>} />
+
+        <Route path="inventory" element={<ProtectedRoute stockOperatorOnly><Inventory /></ProtectedRoute>} />
 
         <Route path="stock-take" element={<ProtectedRoute stockOperatorOnly><StockTake /></ProtectedRoute>} />
 
