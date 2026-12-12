@@ -36,10 +36,10 @@ export default function Home() {
         supabase.from("item_catalog").select("id, brand, size, gsm").eq("is_active", true),
         supabase.from("inventory_balances").select("item_id, bottom_good, top_good"),
         supabase.from("locations").select("id, code"),
-        supabase.from("stock_in_transactions").select("id, transaction_no, item_id, location_id, bottom_qty, top_qty, status, created_at, transaction_date").eq("created_by", userId).order("created_at", { ascending: false }).limit(8),
-        supabase.from("stock_out_transactions").select("id, transaction_no, status, created_at, transaction_date").eq("created_by", userId).order("created_at", { ascending: false }).limit(8),
+        supabase.from("stock_in_transactions").select("*").eq("created_by", userId).order("created_at", { ascending: false }).limit(8),
+        supabase.from("stock_out_transactions").select("*").eq("created_by", userId).order("created_at", { ascending: false }).limit(8),
       ]);
-      for (const result of [itemRes, balRes, locRes, inRes, outRes]) if (result.error) throw result.error;
+      for (const result of [itemRes, balRes, locRes]) if (result.error) throw result.error;
 
       const items = new Map((itemRes.data || []).map((item) => [String(item.id), item]));
       const locations = new Map((locRes.data || []).map((location) => [String(location.id), location]));
@@ -51,6 +51,7 @@ export default function Home() {
         top += Number(row.top_good) || 0;
       }
       setTotals({ bottom, top, sets: Math.min(bottom, top) });
+      if (inRes.error || outRes.error) throw new Error("Daftar input hari ini belum bisa dimuat. Coba tekan tombol muat ulang.");
 
       const outTx = (outRes.data || []).filter((tx) => tx.status === "posted" && (tx.transaction_date || localDateString(new Date(tx.created_at))) === today);
       let outDetails = [];
