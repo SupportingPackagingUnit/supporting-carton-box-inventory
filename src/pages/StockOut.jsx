@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpFromLine, Search, RefreshCw, Plus, Trash2, Save, Pencil,
-  Ban, X, Package, } from "lucide-react";
+  Ban, X, Package, QrCode, ChevronDown, } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import LocationPicker from "../components/LocationPicker";
+import ScanItemDialog from "../components/ScanItemDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
@@ -45,6 +48,8 @@ export default function StockOut() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", message: "" });
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
+  const [scanLineKey, setScanLineKey] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -97,6 +102,30 @@ export default function StockOut() {
     return map;
   }, [details]);
   const circulation = locations.find((l) => l.code === "PENERIMAAN");
+
+  // Dibuka dari hasil Scan ("Stok Out item ini"): item langsung terisi.
+  const prefillItemId = searchParams.get("item");
+  useEffect(() => {
+    if (!prefillItemId || !items.length) return;
+    if (itemMap.has(String(prefillItemId))) {
+      setEditing(null);
+      setLines([{ ...emptyLine(), item_id: String(prefillItemId) }]);
+      setShowForm(true);
+    } else {
+      setNotice({ type: "error", message: `Item #${prefillItemId} tidak ditemukan atau tidak aktif.` });
+    }
+    setSearchParams({}, { replace: true });
+  }, [prefillItemId, items, itemMap, setSearchParams]);
+
+  function handleScannedItem(id) {
+    const key = scanLineKey;
+    setScanLineKey(null);
+    if (!itemMap.has(String(id))) {
+      setNotice({ type: "error", message: `Item #${id} tidak ditemukan atau tidak aktif.` });
+      return;
+    }
+    patchLine(key, { item_id: String(id), itemSearch: "", location_id: "" });
+  }
 
   function patchLine(key, patch) {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
@@ -244,18 +273,23 @@ export default function StockOut() {
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Transaksi Void</p><p className="mt-1 text-2xl font-bold text-red-600">{fmt(voidCount)}</p></div>
       </div>
 
-      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-out-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(true); }}>
-      <section className="max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
+      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-out-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(true); }}>
+      <section className="h-full w-full max-w-6xl overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:rounded-xl sm:border sm:border-gray-200">
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4"><div><h2 id="stock-out-dialog-title" className="font-semibold text-gray-800">{editing ? "Koreksi Stock Out" : "Form Stock Out"}</h2><p className="mt-1 text-xs text-gray-500">Catat jumlah yang benar-benar dipakai. Untuk stok yang masih berada di mesin, catat melalui Pergerakan Stok.</p></div>
           <button type="button" onClick={() => resetForm(true)} className="shrink-0 rounded-lg p-2 text-gray-600 hover:bg-gray-100" aria-label="Tutup form Stock Out" title="Tutup"><X size={20} /></button>
         </div>
         <CurrentShiftHistory type="stock_out" transactions={transactions} details={details} itemMap={itemMap} locationMap={locationMap} userMap={transactionUserMap} />
         <form onSubmit={handleSubmit} className="space-y-5 p-5">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <label className="block text-sm font-medium text-gray-700">Tanggal Transaksi *<input type="date" value={transactionDate} onChange={(e) => setTransactionDate(e.target.value)} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
             <label className="block text-sm font-medium text-gray-700">Shift *<select value={shift} onChange={(e) => setShift(e.target.value)} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-[#80D927]"><option value="">Pilih Shift</option><option>Shift 1</option><option>Shift 2</option></select></label>
+            <details className="col-span-2 rounded-lg border border-gray-200 px-3 py-2 lg:col-span-2" open={Boolean(reference || headerNotes) || undefined}>
+              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-gray-600">No. referensi & catatan (opsional)<ChevronDown size={16} /></summary>
+              <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-sm font-medium text-gray-700">No. Referensi<input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Opsional" disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
             <label className="block text-sm font-medium text-gray-700">Catatan Transaksi<input value={headerNotes} onChange={(e) => setHeaderNotes(e.target.value)} placeholder="Opsional" disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal outline-none focus:border-[#80D927]" /></label>
+              </div>
+            </details>
           </div>
           {!shift && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Di luar jam shift yang dikenali otomatis. Silakan pilih shift secara manual.</p>}
 
@@ -268,16 +302,16 @@ export default function StockOut() {
               return <div key={line.key} className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
                 <div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-green-100 text-xs font-bold text-green-800">{index + 1}</span><h3 className="text-sm font-semibold text-gray-800">Detail Pengeluaran</h3></div><button type="button" onClick={() => removeLine(line.key)} disabled={saving} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={14} /> Hapus</button></div>
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                  <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-gray-600">Cari Brand / Size / GSM / No. Material *</label><div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(e) => patchLine(line.key, { itemSearch: e.target.value, item_id: "", location_id: "" })} placeholder={selected ? `${selected.brand} – ${selected.size}` : "Ketik nama brand atau kode material..."} disabled={saving} className={`w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] ${selected && !line.itemSearch ? "brand-item-selected-field" : ""}`} /></div>
+                  <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-gray-600">Cari Brand / Size / GSM / No. Material *</label><div className="flex gap-2"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(e) => patchLine(line.key, { itemSearch: e.target.value, item_id: "", location_id: "" })} placeholder={selected ? `${selected.brand} – ${selected.size}` : "Ketik nama brand atau kode material..."} disabled={saving} className={`w-full rounded-lg border border-gray-300 bg-white py-3 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] ${selected && !line.itemSearch ? "brand-item-selected-field" : ""}`} /></div><button type="button" onClick={() => setScanLineKey(line.key)} disabled={saving} className="ui-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A017] px-3.5 text-sm font-bold text-[#2B2005] disabled:opacity-50" aria-label="Scan stiker untuk isi item"><QrCode size={18} /> Scan</button></div>
                     {line.itemSearch.trim() && <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((item) => <button type="button" key={item.id} onClick={() => selectItem(line, item)} className="brand-item-option flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50"><span className="text-sm font-semibold text-gray-800">{item.brand} – {item.size}{item.size_code ? ` (${item.size_code})` : ""}</span><span className="text-xs text-gray-500">GSM {item.gsm ?? "-"} · {item.ream_per_box ?? "-"} Ream/Box · Material {item.no_material || "-"} · SC {item.no_sc || "-"}</span></button>) : <p className="p-3 text-sm text-gray-500">Item tidak ditemukan.</p>}</div>}
                     {selected && <div className="brand-item-summary mt-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2"><p className="text-sm font-semibold text-green-900">{selected.brand} – {selected.size}{selected.size_code ? ` (${selected.size_code})` : ""}</p><p className="mt-0.5 text-xs text-green-800">GSM {selected.gsm ?? "-"} · {selected.ream_per_box ?? "-"} Ream/Box · Material {selected.no_material || "-"} · SC {selected.no_sc || "-"}</p></div>}
                   </div>
-                  <label className="block text-xs font-semibold text-gray-600">Lokasi Sumber *<select value={line.location_id} onChange={(e) => patchLine(line.key, { location_id: e.target.value })} disabled={!line.item_id || saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927] disabled:bg-gray-100"><option value="">{line.item_id ? "Pilih lokasi yang memiliki stok" : "Pilih item terlebih dahulu"}</option>{choices.map((loc) => { const b = balanceMap.get(`${line.item_id}:${loc.id}`) || { bottom: 0, top: 0 }; const hasStock = b.bottom > 0 || b.top > 0; return <option key={loc.id} value={String(loc.id)} disabled={!hasStock}>{loc.code} – {loc.description} (B: {fmt(b.bottom)} / T: {fmt(b.top)}){!hasStock ? " · Stok kosong" : ""}</option>; })}</select><span className="mt-1 block text-[11px] font-normal text-gray-500">PENERIMAAN ditampilkan sebagai Area Sirkulasi; pilihan tetap mengikuti validasi saldo backend.</span></label>
+                  <div className="block text-xs font-semibold text-gray-600">Lokasi Sumber *<LocationPicker className="mt-1.5 py-3" title="Pilih lokasi sumber" placeholder={line.item_id ? "Pilih lokasi yang memiliki stok" : "Pilih item terlebih dahulu"} disabled={!line.item_id || saving} value={line.location_id} onChange={(value) => patchLine(line.key, { location_id: value })} options={choices.map((loc) => { const b = balanceMap.get(`${line.item_id}:${loc.id}`) || { bottom: 0, top: 0 }; const hasStock = b.bottom > 0 || b.top > 0; return { value: String(loc.id), code: loc.code, description: loc.description, meta: `Bottom ${fmt(b.bottom)} · Top ${fmt(b.top)}${!hasStock ? " · Stok kosong" : ""}`, disabled: !hasStock }; })} /><span className="mt-1 block text-[11px] font-normal text-gray-500">Hanya lokasi yang punya stok item ini (PENERIMAAN = Area Sirkulasi).</span></div>
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="block text-xs font-semibold text-gray-600">Tujuan *<select value={line.destination} onChange={(e) => patchLine(line.key, { destination: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]">{DESTINATIONS.map((d) => <option key={d}>{d}</option>)}</select></label>
-                  <label className="block text-xs font-semibold text-gray-600">BOTTOM *<NumericInput min="0" step="1" value={line.bottom_qty} onChange={(e) => patchLine(line.key, { bottom_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
-                  <label className="block text-xs font-semibold text-gray-600">TOP *<NumericInput min="0" step="1" value={line.top_qty} onChange={(e) => patchLine(line.key, { top_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
+                  <div className="block text-xs font-semibold text-gray-600 sm:col-span-2 lg:col-span-4">Tujuan *<div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{DESTINATIONS.map((d) => <button key={d} type="button" onClick={() => patchLine(line.key, { destination: d })} disabled={saving} aria-pressed={line.destination === d} className={`ui-btn rounded-lg border-2 px-2 py-2.5 text-sm font-semibold ${line.destination === d ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-200 bg-white text-gray-700"}`}>{d}</button>)}</div></div>
+                  <div className="grid grid-cols-2 gap-3 sm:col-span-2"><label className="block text-xs font-semibold text-gray-600">BOTTOM *<NumericInput min="0" step="1" value={line.bottom_qty} onChange={(e) => patchLine(line.key, { bottom_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-center text-lg font-bold outline-none focus:border-[#80D927]" /></label>
+                  <label className="block text-xs font-semibold text-gray-600">TOP *<NumericInput min="0" step="1" value={line.top_qty} onChange={(e) => patchLine(line.key, { top_qty: e.target.value })} disabled={saving} className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-center text-lg font-bold outline-none focus:border-[#80D927]" /></label></div>
                   <label className="block text-xs font-semibold text-gray-600">Catatan Detail<input value={line.notes} onChange={(e) => patchLine(line.key, { notes: e.target.value })} disabled={saving} placeholder="Opsional" className="mt-1.5 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#80D927]" /></label>
                 </div>
                 {line.item_id && line.location_id && <p className="mt-2 text-xs text-gray-500">Saldo lokasi: Bottom <b>{fmt(stock.bottom)}</b> · Top <b>{fmt(stock.top)}</b>{(prior.bottom || prior.top) ? ` · Sudah dialokasikan di baris lain: Bottom ${fmt(prior.bottom)}, Top ${fmt(prior.top)}` : ""}</p>}
@@ -286,9 +320,10 @@ export default function StockOut() {
           </div>
           <button type="button" onClick={addLine} disabled={saving} className="inline-flex items-center gap-2 rounded-lg border border-dashed border-green-400 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-50"><Plus size={17} /> Tambah Detail</button>
           {editing && <label className="block text-sm font-medium text-gray-700">Alasan Koreksi *<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Jelaskan alasan perubahan transaksi..." className="mt-1.5 w-full rounded-lg border border-amber-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500" /></label>}
-          <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"><Save size={17} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-gray-200 bg-white px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(0,0,0,0.06)] sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="ui-btn inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-3.5 text-base font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"><Save size={18} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
         </form>
       </section></div>, document.body)}
+      {scanLineKey && <ScanItemDialog onDetected={handleScannedItem} onClose={() => setScanLineKey(null)} />}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-5 py-4"><h2 className="font-semibold text-gray-800">Riwayat Stock Out</h2><p className="mt-1 text-xs text-gray-500">Menampilkan transaksi terbaru, termasuk transaksi void dan detail itemnya.</p><div className="mt-4 flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} placeholder="Cari nomor transaksi, brand, lokasi, tujuan..." className="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927]" /></div><select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927]"><option value="all">Semua Status</option><option value="posted">Posted</option><option value="void">Void</option></select></div></div>

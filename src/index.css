@@ -487,3 +487,12 @@ table thead th {
 @media (prefers-reduced-motion: reduce) {
   .notice-backdrop, .notice-pop, .notice-icon, .sheet-up, .smart-menu-item { animation: none; }
 }
+
+/* Tombol baru memakai ukuran/ketebalan huruf dari kelas Tailwind-nya sendiri
+   (aturan global "button { font: inherit }" di atas tetap berlaku untuk tombol lama). */
+button.ui-btn,
+a.ui-btn {
+  font-size: revert-layer;
+  line-height: revert-layer;
+  font-weight: revert-layer;
+}

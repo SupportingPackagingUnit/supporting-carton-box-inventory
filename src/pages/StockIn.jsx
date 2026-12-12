@@ -11,7 +11,12 @@ import {
   Save,
   PackagePlus,
   Printer,
+  QrCode,
+  ChevronDown,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import LocationPicker from "../components/LocationPicker";
+import ScanItemDialog from "../components/ScanItemDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
@@ -74,6 +79,8 @@ export default function StockIn() {
   const [notice, setNotice] = useState({ type: "", message: "" });
   const [stickerJob, setStickerJob] = useState(null);
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -400,6 +407,31 @@ export default function StockIn() {
 
   const selectedItem = itemMap.get(String(form.item_id));
 
+  // Dibuka dari hasil Scan ("Stok In item ini"): item langsung terisi.
+  const prefillItemId = searchParams.get("item");
+  useEffect(() => {
+    if (!prefillItemId || !items.length) return;
+    if (itemMap.has(String(prefillItemId))) {
+      setEditingId(null);
+      setForm({ ...initialForm, item_id: String(prefillItemId) });
+      setSearchItem("");
+      setShowForm(true);
+    } else {
+      setNotice({ type: "error", message: `Item #${prefillItemId} tidak ditemukan atau tidak aktif.` });
+    }
+    setSearchParams({}, { replace: true });
+  }, [prefillItemId, items, itemMap, setSearchParams]);
+
+  function handleScannedItem(id) {
+    setScanOpen(false);
+    if (!itemMap.has(String(id))) {
+      setNotice({ type: "error", message: `Item #${id} tidak ditemukan atau tidak aktif.` });
+      return;
+    }
+    updateForm("item_id", String(id));
+    setSearchItem("");
+  }
+
   const postedCount = transactions.filter(
     (transaction) => transaction.status === "posted"
   ).length;
@@ -454,8 +486,8 @@ export default function StockIn() {
         </div>
       </div>
 
-      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
-      <section className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-2xl">
+      {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
+      <section className="h-full w-full max-w-5xl overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:rounded-xl sm:border sm:border-gray-200">
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
           <div>
             <h2 id="stock-in-dialog-title" className="font-semibold text-gray-800">
@@ -480,25 +512,22 @@ export default function StockIn() {
             <label className="mb-1.5 block text-xs font-semibold text-gray-600">
               Lokasi Stock In <span className="text-red-500">*</span>
             </label>
-            <select
+            <LocationPicker
+              className="py-3"
+              title="Pilih lokasi Stock In"
+              placeholder={locationsReady ? "Pilih lokasi Stock In" : "Memuat lokasi..."}
               value={selectedLocationId}
-              onChange={(event) => handleLocationChange(event.target.value)}
+              onChange={handleLocationChange}
               disabled={saving || !locationsReady}
-              required
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 disabled:bg-gray-100"
-            >
-              <option value="">
-                {locationsReady ? "Pilih lokasi Stock In" : "Memuat lokasi..."}
-              </option>
-              {locations
+              options={locations
                 .filter((location) => location.is_active || String(location.id) === selectedLocationId)
-                .map((location) => (
-                  <option key={location.id} value={String(location.id)} disabled={!location.is_active}>
-                    {location.code} – {location.description || (location.is_active ? "" : "Tidak aktif")}
-                    {!location.is_active ? " (Tidak aktif)" : ""}
-                  </option>
-                ))}
-            </select>
+                .map((location) => ({
+                  value: String(location.id),
+                  code: location.code,
+                  description: `${location.description || ""}${!location.is_active ? " (Tidak aktif)" : ""}`,
+                  disabled: !location.is_active,
+                }))}
+            />
             <p className="mt-1.5 text-xs text-gray-500">
               {editingId
                 ? "Lokasi ini adalah lokasi transaksi yang sedang dikoreksi. Perubahan akan dicatat dalam audit."
@@ -510,7 +539,8 @@ export default function StockIn() {
             <label className="mb-1.5 block text-xs font-semibold text-gray-600">
               Cari Brand / Size / No Material
             </label>
-            <div className="relative">
+            <div className="flex gap-2">
+            <div className="relative flex-1">
               <Search
                 size={16}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -519,11 +549,13 @@ export default function StockIn() {
                 value={searchItem}
                 onChange={(event) => setSearchItem(event.target.value)}
                 placeholder="Ketik nama Brand, Size, GSM, atau No Material..."
-                className={`w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 ${selectedItem && !searchItem ? "brand-item-selected-field" : ""}`}
+                className={`w-full rounded-lg border border-gray-300 py-3 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20 ${selectedItem && !searchItem ? "brand-item-selected-field" : ""}`}
               />
             </div>
+            <button type="button" onClick={() => setScanOpen(true)} disabled={saving} className="ui-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A017] px-3.5 text-sm font-bold text-[#2B2005] disabled:opacity-50" aria-label="Scan stiker untuk isi item"><QrCode size={18} /> Scan</button>
+            </div>
 
-            <div className="mt-2 max-h-52 overflow-y-auto rounded-lg border border-gray-200">
+            {(!selectedItem || searchItem.trim()) && <div className="mt-2 max-h-52 overflow-y-auto rounded-lg border border-gray-200">
               {filteredItems.length === 0 ? (
                 <p className="p-4 text-sm text-gray-500">
                   Item tidak ditemukan.
@@ -554,10 +586,11 @@ export default function StockIn() {
                   </button>
                 ))
               )}
-            </div>
+            </div>}
 
             {selectedItem && (
               <div className="brand-item-summary mt-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm">
+                {!searchItem.trim() && <button type="button" onClick={() => updateForm("item_id", "")} className="ui-btn float-right text-xs font-semibold text-green-800 underline">Ganti</button>}
                 <p className="font-semibold text-green-900">
                   {selectedItem.brand} – {selectedItem.size}
                   {selectedItem.size_code ? ` (${selectedItem.size_code})` : ""}
@@ -572,7 +605,7 @@ export default function StockIn() {
           </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-gray-600">
                 Jumlah Bottom
@@ -584,7 +617,7 @@ export default function StockIn() {
                 onChange={(event) =>
                   updateForm("bottom_qty", event.target.value)
                 }
-                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-center text-lg font-bold outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
                 required
               />
             </div>
@@ -598,12 +631,15 @@ export default function StockIn() {
                 step="1"
                 value={form.top_qty}
                 onChange={(event) => updateForm("top_qty", event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
+                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-center text-lg font-bold outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20"
                 required
               />
             </div>
           </div>
 
+          <details className="rounded-lg border border-gray-200 px-3 py-2" open={Boolean(form.received_from || form.reference || form.notes) || undefined}>
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-gray-600">Diterima dari, no. referensi & catatan (opsional)<ChevronDown size={16} /></summary>
+            <div className="mt-3 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-gray-600">
@@ -647,6 +683,9 @@ export default function StockIn() {
             />
           </div>
 
+            </div>
+          </details>
+
           {editingId && (
             <div>
               <label className="mb-1.5 block text-sm font-medium text-gray-700">
@@ -663,7 +702,7 @@ export default function StockIn() {
             </div>
           )}
 
-          <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-gray-200 bg-white px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(0,0,0,0.06)] sm:flex-row sm:justify-end">
             {editingId && (
               <button
                 type="button"
@@ -677,9 +716,9 @@ export default function StockIn() {
             <button
               type="submit"
               disabled={saving || loading || !locationsReady || !selectedLocationId}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#80D927] px-5 py-3 text-sm font-semibold text-[#17220C] hover:bg-[#70C21F] disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#5FAE17] px-6 py-3.5 text-base font-bold text-white hover:bg-[#4E9A12] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {editingId ? <Save size={17} /> : <PackagePlus size={17} />}
+              {editingId ? <Save size={18} /> : <PackagePlus size={18} />}
               {saving
                 ? "Menyimpan..."
                 : editingId
@@ -946,6 +985,7 @@ export default function StockIn() {
           </div>
         </div>
       )}
+      {scanOpen && <ScanItemDialog onDetected={handleScannedItem} onClose={() => setScanOpen(false)} />}
       {stickerJob && (
         <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />
       )}

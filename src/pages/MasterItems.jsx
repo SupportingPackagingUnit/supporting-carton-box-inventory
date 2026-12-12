@@ -1,13 +1,11 @@
+import NoticeDialog from "../components/NoticeDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   Box,
-  CheckCircle2,
   Plus,
   RefreshCw,
   Ruler,
   Search,
-  X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
@@ -191,8 +189,7 @@ export default function MasterItems() {
         </button>
       </header>
 
-      {error && <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertCircle size={18} className="mt-0.5 shrink-0" />{error}<button type="button" onClick={() => setError("")} className="ml-auto" aria-label="Tutup"><X size={16} /></button></div>}
-      {success && <div role="status" className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"><CheckCircle2 size={18} className="mt-0.5 shrink-0" />{success}</div>}
+      <NoticeDialog type={error ? "error" : "success"} message={error || success} onClose={() => { setError(""); setSuccess(""); }} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-sm text-gray-500">Jumlah Brand</p><p className="mt-1 text-2xl font-bold text-gray-900">{formatNumber(brands.length)}</p></div>

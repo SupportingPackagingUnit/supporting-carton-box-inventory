@@ -52,7 +52,7 @@ export default function LocationPicker({
         type="button"
         disabled={disabled}
         onClick={() => setOpen(true)}
-        className={`flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-left text-sm outline-none focus:border-[#80D927] disabled:bg-gray-100 disabled:text-gray-400 ${className}`}
+        className={`ui-btn flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-left text-sm outline-none focus:border-[#80D927] disabled:bg-gray-100 disabled:text-gray-400 ${className}`}
       >
         <MapPin size={16} className="shrink-0 text-gray-400" />
         <span className="min-w-0 flex-1">
@@ -74,7 +74,7 @@ export default function LocationPicker({
           <div className="sheet-up flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
               <h2 className="text-base font-bold text-gray-800">{title}</h2>
-              <button type="button" onClick={close} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup"><X size={20} /></button>
+              <button type="button" onClick={close} className="ui-btn rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup"><X size={20} /></button>
             </div>
             <div className="space-y-2 border-b border-gray-100 p-3">
               <div className="relative">
@@ -84,7 +84,7 @@ export default function LocationPicker({
               {groups.length > 2 && (
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                   {groups.map((name) => (
-                    <button key={name} type="button" onClick={() => setGroup(name)} className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold ${group === name ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-300 bg-white text-gray-700"}`}>
+                    <button key={name} type="button" onClick={() => setGroup(name)} className={`ui-btn shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold ${group === name ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-300 bg-white text-gray-700"}`}>
                       {name === "Semua" || name === "Lainnya" ? name : `Area ${name}`}
                     </button>
                   ))}
@@ -103,7 +103,7 @@ export default function LocationPicker({
                     type="button"
                     disabled={option.disabled}
                     onClick={() => { onChange(String(option.value)); close(); }}
-                    className={`flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left last:border-0 disabled:opacity-40 ${active ? "bg-[#80D927]/15" : "hover:bg-gray-50"}`}
+                    className={`ui-btn flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left last:border-0 disabled:opacity-40 ${active ? "bg-[#80D927]/15" : "hover:bg-gray-50"}`}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-bold text-gray-800">{option.code}{option.description ? <span className="font-normal text-gray-500"> – {option.description}</span> : null}</span>

@@ -90,7 +90,7 @@ export default function Home() {
           <h1 className="text-2xl font-bold text-gray-900">Halo, {name.split(" ")[0]}</h1>
           <p className="mt-1 text-sm text-gray-500">{shift === "Di luar shift" ? "Di luar jam shift" : shift} · Mau kerjakan apa?</p>
         </div>
-        <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 disabled:opacity-50">
+        <button type="button" onClick={load} disabled={loading} aria-label="Muat ulang" className="ui-btn rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 disabled:opacity-50">
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
@@ -122,7 +122,7 @@ export default function Home() {
       <form onSubmit={(event) => { event.preventDefault(); navigate(`/inventory${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`); }} className="relative">
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <input value={query} onChange={(event) => setQuery(event.target.value)} enterKeyHint="search" placeholder="Cari stok: brand / size / GSM…" className="w-full rounded-xl border border-gray-300 bg-white py-3.5 pl-10 pr-20 text-sm outline-none focus:border-[#80D927] focus:ring-2 focus:ring-[#80D927]/20" />
-        <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-[#171B19] px-3.5 py-2 text-xs font-semibold text-white">Cari</button>
+        <button type="submit" className="ui-btn absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-[#171B19] px-3.5 py-2 text-xs font-semibold text-white">Cari</button>
       </form>
 
       <section>

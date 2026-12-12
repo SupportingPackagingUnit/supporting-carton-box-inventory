@@ -21,7 +21,6 @@ import {
   Star,
   Trash2,
   Info,
-  CheckCircle2,
   Printer,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -31,6 +30,7 @@ import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import StickerPrintDialog from "../components/StickerPrintDialog";
+import NoticeDialog from "../components/NoticeDialog";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 const STORAGE_BUCKET = "item-designs";
@@ -865,7 +865,7 @@ export default function Inventory() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-start justify-between gap-4 sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
             Stock Inventory
@@ -881,7 +881,7 @@ export default function Inventory() {
           disabled={loading || authLoading || !session?.user}
           aria-label="Refresh data inventory"
           title="Refresh data"
-          className="inline-flex self-start items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:self-auto"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white p-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
@@ -915,8 +915,17 @@ export default function Inventory() {
         </div>
       )}
 
-      {/* Summary */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+      {/* Summary: di HP cukup satu baris ringkas. */}
+      <div className="grid grid-cols-3 divide-x divide-gray-100 rounded-xl border border-gray-200 bg-white py-2.5 text-center sm:hidden">
+        {[["Bottom", summary.totalBottom], ["Top", summary.totalTop], ["Set lengkap", Math.min(summary.totalBottom, summary.totalTop)]].map(([label, value]) => (
+          <div key={label}>
+            <p className="text-[11px] text-gray-500">{label}</p>
+            <p className="text-lg font-extrabold tabular-nums text-gray-900">{loading ? "..." : formatNumber(value)}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden grid-cols-2 gap-2 sm:grid sm:gap-3 xl:grid-cols-4">
         {summaryCards.map((card) => {
           const Icon = card.icon;
 
@@ -952,8 +961,8 @@ export default function Inventory() {
 
       {/* Inventory Dashboard */}
       <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="space-y-4 border-b border-gray-200 p-5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-3 border-b border-gray-200 p-3 sm:space-y-4 sm:p-5">
+          <div className="hidden gap-2 sm:flex sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-semibold text-gray-900">
                 Ketersediaan Supporting Carton Box
@@ -991,13 +1000,13 @@ export default function Inventory() {
             <button
               type="button"
               onClick={() => setFilterSheetOpen(true)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold ${activeFilterChips.length ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-300 bg-white text-gray-700"}`}
+              className={`ui-btn inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold ${activeFilterChips.length ? "border-[#171B19] bg-[#171B19] text-white" : "border-gray-300 bg-white text-gray-700"}`}
             >
               <SlidersHorizontal size={14} />
               Filter{activeFilterChips.length ? ` (${activeFilterChips.length})` : ""}
             </button>
             {activeFilterChips.map((chip) => (
-              <button key={chip.key} type="button" onClick={chip.clear} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#80D927] bg-[#80D927]/15 px-3 py-2 text-xs font-semibold text-[#2F5A12]">
+              <button key={chip.key} type="button" onClick={chip.clear} className="ui-btn inline-flex shrink-0 items-center gap-1 rounded-full border border-[#80D927] bg-[#80D927]/15 px-3 py-2 text-xs font-semibold text-[#2F5A12]">
                 {chip.label}
                 <X size={13} />
               </button>
@@ -1013,14 +1022,14 @@ export default function Inventory() {
               <div className="sheet-up w-full space-y-3 rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-gray-800">Filter stok</h2>
-                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="rounded-lg p-2 text-gray-500" aria-label="Tutup filter"><X size={20} /></button>
+                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="ui-btn rounded-lg p-2 text-gray-500" aria-label="Tutup filter"><X size={20} /></button>
                 </div>
                 <div className="grid grid-cols-1 gap-3 [&_select]:py-3 [&_select]:text-base">
                   {filterControls}
                 </div>
                 <div className="flex gap-2 pt-1">
-                  <button type="button" onClick={clearFilters} className="flex-1 rounded-xl border border-gray-300 py-3 text-sm font-semibold text-gray-700">Reset</button>
-                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="flex-[2] rounded-xl bg-[#80D927] py-3 text-sm font-bold text-[#17220C]">Tampilkan {filteredItems.length} item</button>
+                  <button type="button" onClick={clearFilters} className="ui-btn flex-1 rounded-xl border border-gray-300 py-3 text-sm font-semibold text-gray-700">Reset</button>
+                  <button type="button" onClick={() => setFilterSheetOpen(false)} className="ui-btn flex-[2] rounded-xl bg-[#80D927] py-3 text-sm font-bold text-[#17220C]">Tampilkan {filteredItems.length} item</button>
                 </div>
               </div>
             </div>,
@@ -1039,7 +1048,7 @@ export default function Inventory() {
             {hasFilters && (
               <button
                 onClick={clearFilters}
-                className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700"
+                className="ui-btn inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700"
               >
                 <X size={14} />
                 Hapus semua filter
@@ -1476,26 +1485,6 @@ export default function Inventory() {
               )}
             </section>
 
-            {actionError && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                <AlertCircle
-                  size={17}
-                  className="mt-0.5 shrink-0"
-                />
-                <p>{actionError}</p>
-              </div>
-            )}
-
-            {successMessage && (
-              <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-                <CheckCircle2
-                  size={17}
-                  className="mt-0.5 shrink-0"
-                />
-                <p>{successMessage}</p>
-              </div>
-            )}
-
             {/* Item Information */}
             <section>
               <h3 className="mb-3 font-semibold text-gray-900">
@@ -1797,6 +1786,7 @@ export default function Inventory() {
       )}
 
       {stickerJob && <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />}
+      <NoticeDialog type={actionError ? "error" : "success"} message={actionError || successMessage} onClose={() => { setActionError(""); setSuccessMessage(""); }} />
     </div>
   );
 }

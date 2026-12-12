@@ -1,3 +1,4 @@
+import NoticeDialog from "../components/NoticeDialog";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -321,23 +322,7 @@ export default function UserManagement() {
         </button>
       </div>
 
-      {error && (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <span>{error}</span>
-          <button onClick={() => setError("")} aria-label="Tutup pesan">
-            <X size={18} />
-          </button>
-        </div>
-      )}
-
-      {success && (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-          <span>{success}</span>
-          <button onClick={() => setSuccess("")} aria-label="Tutup pesan">
-            <X size={18} />
-          </button>
-        </div>
-      )}
+      <NoticeDialog type={error ? "error" : "success"} message={error || success} onClose={() => { setError(""); setSuccess(""); }} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-5">

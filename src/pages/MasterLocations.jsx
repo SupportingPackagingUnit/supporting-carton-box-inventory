@@ -1,3 +1,4 @@
+import NoticeDialog from "../components/NoticeDialog";
 
 import { useEffect, useState } from "react";
 import {
@@ -196,17 +197,7 @@ export default function MasterLocations() {
         </button>
       </div>
 
-      {successMessage && (
-        <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm">
-          {successMessage}
-        </div>
-      )}
-
-      {errorMessage && !showForm && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-          {errorMessage}
-        </div>
-      )}
+      <NoticeDialog type={errorMessage ? "error" : "success"} message={(!showForm && errorMessage) || successMessage} onClose={() => { setErrorMessage(""); setSuccessMessage(""); }} />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-xl border border-gray-200 p-5">

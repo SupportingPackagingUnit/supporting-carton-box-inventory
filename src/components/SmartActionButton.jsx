@@ -34,7 +34,7 @@ function readSaved() {
   } catch {
     // abaikan
   }
-  return { side: "right", yRatio: 0.62 };
+  return { side: "right", yRatio: 0.8 };
 }
 
 function toPoint({ side, yRatio }) {
@@ -126,7 +126,7 @@ export default function SmartActionButton() {
           onPointerCancel={finish}
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpen(true); } }}
           style={{ left: point.x, top: point.y, width: SIZE, height: SIZE, touchAction: "none" }}
-          className={`fixed z-[90] flex select-none items-center justify-center rounded-[20px] bg-[#171B19]/80 shadow-xl shadow-black/30 backdrop-blur-md ${dragging ? "scale-110 opacity-100" : "opacity-85 transition-[left,top] duration-300 ease-out"}`}
+          className={`ui-btn fixed z-[90] flex select-none items-center justify-center rounded-[20px] bg-[#171B19]/80 shadow-xl shadow-black/30 backdrop-blur-md ${dragging ? "scale-110 opacity-100" : "opacity-85 transition-[left,top] duration-300 ease-out"}`}
         >
           <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/40 bg-white/15">
             <span className="h-7 w-7 rounded-full bg-gradient-to-br from-[#9BEE56] to-[#5FAE17] shadow-inner" />
@@ -139,11 +139,11 @@ export default function SmartActionButton() {
           <div className="notice-pop w-full max-w-[330px] rounded-[28px] bg-[#171B19]/95 p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#80D927]">Aksi cepat</p>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-full bg-white/10 p-2 text-white" aria-label="Tutup aksi cepat"><X size={18} /></button>
+              <button type="button" onClick={() => setOpen(false)} className="ui-btn rounded-full bg-white/10 p-2 text-white" aria-label="Tutup aksi cepat"><X size={18} /></button>
             </div>
             <div className="grid grid-cols-3 gap-x-3 gap-y-4">
               {SMART_ACTIONS.map(({ key, label, path, Icon, color }, index) => (
-                <button key={key} type="button" onClick={() => go(path)} style={{ animationDelay: `${index * 35}ms` }} className="smart-menu-item flex flex-col items-center gap-1.5 text-center">
+                <button key={key} type="button" onClick={() => go(path)} style={{ animationDelay: `${index * 35}ms` }} className="ui-btn smart-menu-item flex flex-col items-center gap-1.5 text-center">
                   <span className={`flex h-16 w-16 items-center justify-center rounded-2xl shadow-lg ${color}`}><Icon size={28} /></span>
                   <span className="text-xs font-semibold leading-tight text-white">{label}</span>
                 </button>

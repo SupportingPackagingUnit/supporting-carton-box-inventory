@@ -39,12 +39,12 @@ function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, c
             <h2 className="text-lg font-bold text-gray-800">{title}</h2>
             {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup"><X size={18} /></button>
+          <button type="button" onClick={onClose} disabled={busy} className="ui-btn rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup"><X size={18} /></button>
         </div>
         {children}
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} disabled={busy} className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-sm font-medium text-gray-700">Batal</button>
-          <button type="submit" disabled={busy} className="flex-[2] rounded-xl bg-[#80D927] px-4 py-3 text-base font-bold text-[#17220C] disabled:opacity-50">{busy ? "Menyimpan..." : submitLabel}</button>
+          <button type="button" onClick={onClose} disabled={busy} className="ui-btn flex-1 rounded-xl border border-gray-300 px-4 py-3 text-sm font-medium text-gray-700">Batal</button>
+          <button type="submit" disabled={busy} className="ui-btn flex-[2] rounded-xl bg-[#80D927] px-4 py-3 text-base font-bold text-[#17220C] disabled:opacity-50">{busy ? "Menyimpan..." : submitLabel}</button>
         </div>
       </form>
     </div>,
@@ -282,8 +282,8 @@ export default function ScanItem() {
           </div>
         </div>
         {!scanning && (
-          <button type="button" onClick={() => setScanning(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#D4A017] px-3 py-2.5 text-sm font-semibold text-[#2B2005]">
-            <Camera size={17} /> Scan lagi
+          <button type="button" onClick={() => setScanning(true)} className="ui-btn inline-flex items-center gap-2 rounded-lg bg-[#D4A017] px-3 py-2.5 text-sm font-semibold text-[#2B2005]">
+            <Camera size={17} /> Scan
           </button>
         )}
       </div>
@@ -305,7 +305,7 @@ export default function ScanItem() {
             {manualMatches.length > 0 && (
               <div className="mt-1 max-h-72 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
                 {manualMatches.map((entry) => (
-                  <button key={entry.id} type="button" onClick={() => openItem(entry.id)} className="flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50">
+                  <button key={entry.id} type="button" onClick={() => openItem(entry.id)} className="ui-btn flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50">
                     <span className="text-sm font-semibold text-gray-800">{entry.brand} – {entry.size}{entry.size_code ? ` (${entry.size_code})` : ""}</span>
                     <span className="text-xs text-gray-500">GSM {entry.gsm ?? "-"} · {entry.ream_per_box ?? "-"} R/B · Material {entry.no_material || "-"} · #{entry.id}</span>
                   </button>
@@ -315,7 +315,7 @@ export default function ScanItem() {
             {manualId.trim() && !/^\d+$/.test(manualId.trim()) && manualMatches.length === 0 && <p className="mt-1 text-xs text-gray-500">Item tidak ditemukan.</p>}
           </form>
           {itemId && (
-            <button type="button" onClick={() => setScanning(false)} className="w-full rounded-lg border px-3 py-2.5 text-sm text-gray-700">Batal</button>
+            <button type="button" onClick={() => setScanning(false)} className="ui-btn w-full rounded-lg border px-3 py-2.5 text-sm text-gray-700">Batal</button>
           )}
         </section>
       )}
@@ -333,7 +333,7 @@ export default function ScanItem() {
                     {item.size}{item.size_code ? ` (${item.size_code})` : ""} · {item.gsm} GSM · {item.ream_per_box} R/B
                   </p>
                 </div>
-                <button type="button" onClick={() => loadItem(item.id)} className="rounded-lg border p-2 text-gray-600" aria-label="Muat ulang"><RefreshCw size={16} /></button>
+                <button type="button" onClick={() => loadItem(item.id)} className="ui-btn rounded-lg border p-2 text-gray-600" aria-label="Muat ulang"><RefreshCw size={16} /></button>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-center">
@@ -344,7 +344,7 @@ export default function ScanItem() {
               {pickAction && (
                 <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-purple-300 bg-purple-50 px-3 py-2.5 text-sm font-semibold text-purple-800">
                   <span>Pilih lokasi asal yang mau {pickLabels[pickAction]} 👇</span>
-                  <button type="button" onClick={() => setPickAction(null)} className="rounded-lg p-1 text-purple-700" aria-label="Batal pilih"><X size={16} /></button>
+                  <button type="button" onClick={() => setPickAction(null)} className="ui-btn rounded-lg p-1 text-purple-700" aria-label="Batal pilih"><X size={16} /></button>
                 </div>
               )}
 
@@ -361,9 +361,9 @@ export default function ScanItem() {
                         </p>
                       </div>
                       {pickAction ? (
-                        <button type="button" onClick={() => chooseRow(row)} className="shrink-0 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
+                        <button type="button" onClick={() => chooseRow(row)} className="ui-btn shrink-0 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
                       ) : (
-                        <button type="button" onClick={() => printRow(row)} title="Cetak stiker" className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
+                        <button type="button" onClick={() => printRow(row)} title="Cetak stiker" className="ui-btn inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
                       )}
                     </li>
                   ))}
@@ -373,12 +373,12 @@ export default function ScanItem() {
               {canManage && (
                 <div className="space-y-2">
                   <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-500">Mau apa?</p>
-                  <button type="button" onClick={() => startAction("move")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
-                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
+                  <button type="button" onClick={() => startAction("move")} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
+                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
                   <div className="grid grid-cols-3 gap-2">
-                    <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-green-700" /> Stok In</button>
-                    <button type="button" onClick={() => startAction("adjust")} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PencilLine size={18} className="text-amber-600" /> Koreksi saldo</button>
-                    <button type="button" onClick={() => startAction("print")} className="flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><Printer size={18} /> Cetak ulang</button>
+                    <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-green-700" /> Stok In</button>
+                    <button type="button" onClick={() => startAction("adjust")} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PencilLine size={18} className="text-amber-600" /> Koreksi saldo</button>
+                    <button type="button" onClick={() => startAction("print")} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><Printer size={18} /> Cetak ulang</button>
                   </div>
                 </div>
               )}

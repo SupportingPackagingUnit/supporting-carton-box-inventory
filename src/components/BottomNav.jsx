@@ -19,8 +19,8 @@ export default function BottomNav({ onMore }) {
         <NavLink to="/transactions" className={linkClass}>
           {({ isActive }) => <><History size={22} strokeWidth={isActive ? 2.6 : 2} />Riwayat</>}
         </NavLink>
-        <button type="button" onClick={onMore} className="flex w-16 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium text-gray-500">
-          <Menu size={22} />Lainnya
+        <button type="button" onClick={onMore} className="ui-btn flex w-16 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium text-gray-500">
+          <Menu size={22} /><span className="text-[11px]">Lainnya</span>
         </button>
         <NavLink
           to="/scan"
