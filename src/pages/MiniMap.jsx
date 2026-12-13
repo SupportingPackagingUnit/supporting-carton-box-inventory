@@ -21,28 +21,47 @@ function shortBrand(brand) {
   return rest ? `${words[0].slice(0, 4)}·${rest}` : words[0].slice(0, 4);
 }
 
-function itemMatchesSearch(item, query) {
-  const normalizedQuery = query.trim().toLocaleLowerCase("id");
-  if (!normalizedQuery) return false;
-  return [item.brand, item.size, item.size_code, item.gsm, item.ream_per_box]
-    .some((value) => String(value ?? "").toLocaleLowerCase("id").includes(normalizedQuery));
+// Pencarian bebas: setiap kata yang diketik harus ada di data barang/posisi,
+// urutan bebas, tidak peduli spasi ganda, titik, strip, atau huruf besar/kecil.
+// Contoh: "kaunet b", "kau blue", "blue a4", "kaunetblue" semuanya cocok ke KAUNET BLUE A4.
+const normalizeText = (value) => String(value ?? "")
+  .toLocaleLowerCase("id")
+  .normalize("NFKD")
+  .replace(/[^\p{L}\p{N}]+/gu, " ")
+  .trim();
+
+function searchTokens(query) {
+  return normalizeText(query).split(" ").filter(Boolean);
 }
 
-function matchesSearch(item, query) {
-  const normalizedQuery = query.trim().toLocaleLowerCase("id");
-  if (!normalizedQuery) return false;
-  return [
-    item.brand,
-    item.size,
-    item.size_code,
-    item.gsm,
-    item.ream_per_box,
-    item.location_code,
-    item.column_code,
-    item.row_number,
-    item.level_number,
-  ]
-    .some((value) => String(value ?? "").toLocaleLowerCase("id").includes(normalizedQuery));
+function textMatches(values, query) {
+  const tokens = searchTokens(query);
+  if (!tokens.length) return false;
+  const haystack = normalizeText(values.join(" "));
+  const compact = haystack.replace(/ /g, "");
+  return tokens.every((token) => haystack.includes(token) || compact.includes(token))
+    || compact.includes(tokens.join(""));
+}
+
+function itemFields(item) {
+  return [item.brand, shortBrand(item.brand), item.size, item.size_code, item.gsm, item.ream_per_box];
+}
+
+function itemMatchesSearch(item, query) {
+  return textMatches(itemFields(item), query);
+}
+
+// Cocok jika satu barang di posisi ini (digabung dengan kode lokasi/kolom/rak) memuat semua kata.
+function positionMatchesSearch(position, query) {
+  const place = [
+    position.location_code,
+    position.column_code,
+    `rak ${position.row_number}`,
+    `b${position.row_number}`,
+    `t${position.level_number}`,
+  ];
+  if (!position.items.length) return textMatches(place, query);
+  return position.items.some((item) => textMatches([...itemFields(item), ...place], query));
 }
 
 export default function MiniMap() {
@@ -335,14 +354,7 @@ export default function MiniMap() {
   const highlightedPositions = useMemo(
     () => new Set(positions
       .filter((position) => (
-        matchesSearch({
-          ...position,
-          brand: position.items.map((item) => item.brand).join(" "),
-          size: position.items.map((item) => item.size).join(" "),
-          size_code: position.items.map((item) => item.size_code).join(" "),
-          gsm: position.items.map((item) => item.gsm).join(" "),
-          ream_per_box: position.items.map((item) => item.ream_per_box).join(" "),
-        }, search)
+        positionMatchesSearch(position, search)
       ))
       .map((position) => position.id)),
     [positions, search],
