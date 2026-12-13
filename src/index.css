@@ -501,3 +501,9 @@ a.ui-btn {
 .exit-toast {
   animation: sheet-up 200ms ease-out both;
 }
+
+/* Cegah halaman melebar di HP: isi grid (mis. tabel lebar) tidak boleh
+   memaksa kolom lebih lebar dari layar. Tabel tetap bisa digeser di kotaknya. */
+.grid > * {
+  min-width: 0;
+}

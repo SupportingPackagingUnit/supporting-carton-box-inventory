@@ -1259,7 +1259,7 @@ export default function StockTake() {
       )}
 
       {selectedSession && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <div className="space-y-3">
             <h2 className="font-semibold text-gray-800">
               Daftar Lokasi
