@@ -651,9 +651,41 @@ export default function StockTake() {
     }
   }
 
+  // Baris & Tingkat terakhir yang disimpan pada line ini, agar input berikutnya
+  // otomatis melanjutkan posisi sebelumnya.
+  function getLastPosition(taskId) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`stocktake-last-pos-${taskId}`) || "null");
+      if (saved?.rowNumber && saved?.levelNumber) return saved;
+    } catch {
+      // abaikan data rusak
+    }
+    const latest = entries
+      .filter((entry) => Number(entry.task_id) === Number(taskId) && entry.row_number)
+      .sort((a, b) => Number(b.id) - Number(a.id))[0];
+    return latest
+      ? { rowNumber: String(latest.row_number), levelNumber: String(latest.level_number ?? 1) }
+      : null;
+  }
+
+  function rememberLastPosition(taskId, rowNumber, levelNumber) {
+    try {
+      localStorage.setItem(
+        `stocktake-last-pos-${taskId}`,
+        JSON.stringify({ rowNumber: String(rowNumber), levelNumber: String(levelNumber) })
+      );
+    } catch {
+      // penyimpanan lokal tidak tersedia
+    }
+  }
+
   function openAddEntry() {
     setEditingEntry(null);
-    setEntryForm(emptyEntryForm());
+    const last = selectedTask ? getLastPosition(selectedTask.id) : null;
+    setEntryForm({
+      ...emptyEntryForm(),
+      ...(last ? { rowNumber: last.rowNumber, levelNumber: last.levelNumber } : {}),
+    });
     setItemSearch("");
     clearMessages();
     setShowEntryForm(true);
@@ -825,6 +857,8 @@ export default function StockTake() {
 
         setMessage("Barang berhasil ditambahkan ke daftar hitungan.");
       }
+
+      rememberLastPosition(selectedTask.id, rowNumber, levelNumber);
 
       setShowEntryForm(false);
       setEditingEntry(null);
@@ -1982,6 +2016,11 @@ export default function StockTake() {
                 )}
               </div>
 
+              {!editingEntry && (
+                <p className="-mb-2 text-xs text-green-800">
+                  Baris & Tingkat otomatis mengikuti catatan terakhir. Ubah bila pindah posisi.
+                </p>
+              )}
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="mb-1.5 block text-sm font-medium">Kolom</label>
