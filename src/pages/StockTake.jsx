@@ -640,9 +640,12 @@ export default function StockTake() {
         throw new Error("Pilih barang yang tersedia pada Master Barang.");
       }
 
-      const columnCode = entryForm.columnCode.trim().toUpperCase();
+      // Kolom selalu = kode line tugas ini, agar posisi Mini Map tidak salah line.
+      const columnCode = String(
+        locations.find((location) => location.id === selectedTask.location_id)?.code || ""
+      ).trim().toUpperCase();
       if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(columnCode)) {
-        throw new Error("Kolom wajib diisi dengan kode seperti J9.");
+        throw new Error("Kode line lokasi tugas tidak valid. Muat ulang halaman.");
       }
 
       const rowNumber = Number(entryForm.rowNumber);
@@ -1755,11 +1758,10 @@ export default function StockTake() {
                   <label className="mb-1.5 block text-sm font-medium">Kolom</label>
                   <input
                     required
-                    value={entryForm.columnCode}
-                    onChange={(event) => updateForm("columnCode", event.target.value)}
-                    placeholder="J9"
-                    pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
-                    className="w-full rounded-lg border px-3 py-3 uppercase"
+                    readOnly
+                    value={getLocationName(selectedTask?.location_id)}
+                    title="Otomatis sesuai line lokasi tugas"
+                    className="w-full cursor-not-allowed rounded-lg border bg-gray-100 px-3 py-3 font-semibold uppercase text-gray-700"
                   />
                 </div>
                 <div>
