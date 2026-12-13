@@ -18,6 +18,7 @@ import MiniMap from "./pages/MiniMap";
 import ScanItem from "./pages/ScanItem";
 import PublicItemInfo from "./pages/PublicItemInfo";
 import Home from "./pages/Home";
+import ExportStock from "./pages/ExportStock";
 import BackExitGuard from "./components/BackExitGuard";
 
 const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
@@ -145,6 +146,15 @@ function AppRoutes() {
         <Route
           path="transactions"
           element={<ProtectedRoute stockOperatorOnly><Transactions /></ProtectedRoute>}
+        />
+
+        <Route
+          path="export-stock"
+          element={
+            <ProtectedRoute superAdminOnly>
+              <ExportStock />
+            </ProtectedRoute>
+          }
         />
 
         <Route
