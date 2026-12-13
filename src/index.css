@@ -20,6 +20,13 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  /* Halaman tidak boleh lebih lebar dari layar HP (mencegah zoom otomatis). */
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 body {
   margin: 0;
   min-width: 320px;

@@ -1105,6 +1105,9 @@ export default function StockTake() {
           <p className="mt-1 text-sm text-gray-500">
             Pencatatan stok fisik Bottom dan Top berdasarkan posisi gudang.
           </p>
+          <p className="mt-0.5 text-[10px] text-gray-400">
+            Versi {__BUILD_ID__}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -1689,7 +1692,34 @@ export default function StockTake() {
                       </div>
                     </div>
 
-                    <div className="mt-4 overflow-x-auto rounded-lg border">
+                    {/* HP: daftar kartu agar halaman tidak melebar dari layar. */}
+                    <div className="mt-4 space-y-2 sm:hidden">
+                      {reconciliationPreview.rows.map((row) => {
+                        const status = row.isNew
+                          ? "Item baru"
+                          : row.isMissing
+                            ? "Tidak ditemukan"
+                            : row.difference.bottom || row.difference.top
+                              ? "Ada selisih"
+                              : "Sesuai";
+                        const fmtPair = (pair) => `${pair.bottom.toLocaleString("id-ID")} / ${pair.top.toLocaleString("id-ID")}`;
+                        return (
+                          <div key={row.itemId} className="rounded-lg border p-3 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="min-w-0 break-words font-medium text-gray-800">{row.name}</p>
+                              <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">{status}</span>
+                            </div>
+                            <div className="mt-2 grid grid-cols-3 gap-2 text-gray-600">
+                              <div><p className="text-[10px] text-gray-400">Sistem B/T</p><p>{fmtPair(row.system)}</p></div>
+                              <div><p className="text-[10px] text-gray-400">Fisik B/T</p><p>{fmtPair(row.physical)}</p></div>
+                              <div><p className="text-[10px] text-gray-400">Selisih B/T</p><p>{fmtPair(row.difference)}</p></div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-4 hidden overflow-x-auto rounded-lg border sm:block">
                       <table className="w-full min-w-[620px] text-left text-xs">
                         <thead className="bg-gray-50 text-gray-600">
                           <tr>
