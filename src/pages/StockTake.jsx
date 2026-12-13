@@ -60,6 +60,7 @@ const STATUS_LABEL = {
   awaiting_verification: "Menunggu verifikasi",
   returned_for_correction: "Dikembalikan untuk koreksi",
   verified: "Terverifikasi",
+  cancelled: "Dibatalkan",
 };
 
 const STATUS_STYLE = {
@@ -68,6 +69,7 @@ const STATUS_STYLE = {
   awaiting_verification: "bg-amber-100 text-amber-700",
   returned_for_correction: "bg-red-100 text-red-700",
   verified: "bg-green-100 text-green-700",
+  cancelled: "bg-stone-200 text-stone-600 line-through",
 };
 
 const AUDIT_LABEL = {
@@ -76,6 +78,8 @@ const AUDIT_LABEL = {
   SUBMITTED: "Dikirim untuk verifikasi",
   RESUBMITTED: "Dikirim ulang untuk verifikasi",
   VERIFIED: "Diverifikasi",
+  CANCELLED: "Dibatalkan",
+  RECONCILIATION_REVERTED: "Rekonsiliasi dibatalkan",
 };
 
 export default function StockTake() {
@@ -106,6 +110,7 @@ export default function StockTake() {
   const [sessionType, setSessionType] = useState("periodic");
   const [enableFullReplacement, setEnableFullReplacement] = useState(false);
   const [selectedLocationIds, setSelectedLocationIds] = useState([]);
+  const [editingSessionId, setEditingSessionId] = useState(null);
 
   const [showEntryForm, setShowEntryForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
@@ -376,6 +381,7 @@ export default function StockTake() {
   }
 
   function openSessionForm() {
+    setEditingSessionId(null);
     setSessionName(`Stock Take ${getToday()}`);
     setSessionDate(getToday());
     setSessionType("periodic");
@@ -383,6 +389,93 @@ export default function StockTake() {
     setSelectedLocationIds([]);
     clearMessages();
     setShowSessionForm(true);
+  }
+
+  function openEditSessionForm() {
+    if (!selectedSessionData) return;
+    setEditingSessionId(selectedSessionData.id);
+    setSessionName(selectedSessionData.name || "");
+    setSessionDate(selectedSessionData.stocktake_date || getToday());
+    setSessionType(selectedSessionData.stocktake_type || "periodic");
+    setEnableFullReplacement(Boolean(selectedSessionData.allow_full_replacement));
+    setSelectedLocationIds(sessionTasks.map((task) => task.location_id));
+    clearMessages();
+    setShowSessionForm(true);
+  }
+
+  async function runSessionCorrection(rpcName, params, successMessage, after) {
+    setSaving(true);
+    clearMessages();
+    try {
+      const { error } = await supabase.rpc(rpcName, params);
+      if (error) throw error;
+      if (after) after();
+      await loadData();
+      if (selectedTaskId) await refreshSelectedTask();
+      setBalanceRefreshKey((current) => current + 1);
+      setMessage(successMessage);
+    } catch (err) {
+      setError(err.message || "Gagal mengoreksi sesi Stock Take.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function askReason(question) {
+    const reason = window.prompt(`${question}\n\nTulis alasannya (wajib):`);
+    if (reason === null) return null;
+    if (!reason.trim()) {
+      setError("Alasan wajib diisi.");
+      return null;
+    }
+    return reason.trim();
+  }
+
+  function deleteSession() {
+    if (!selectedSessionData) return;
+    if (!window.confirm(`Hapus sesi "${selectedSessionData.name}"?\n\nSesi dan daftar lokasinya dihapus permanen. Hanya bisa jika belum ada yang menghitung.`)) return;
+    runSessionCorrection(
+      "delete_stocktake_session",
+      { p_session_id: selectedSessionData.id },
+      "Sesi Stock Take berhasil dihapus.",
+      () => {
+        setSelectedSession("");
+        setSelectedTaskId(null);
+        setEntries([]);
+        setTaskAudits([]);
+      }
+    );
+  }
+
+  function cancelSession() {
+    if (!selectedSessionData) return;
+    const reason = askReason(`Batalkan sesi "${selectedSessionData.name}"?\nSemua line yang belum direkonsiliasi akan dibatalkan dan tidak bisa direkonsiliasi. Catatan hitung tetap disimpan.`);
+    if (!reason) return;
+    runSessionCorrection(
+      "cancel_stocktake_session",
+      { p_session_id: selectedSessionData.id, p_reason: reason },
+      "Sesi Stock Take dibatalkan. Saldo stok tidak berubah."
+    );
+  }
+
+  function cancelTask(task) {
+    const reason = askReason(`Batalkan line ${getLocationName(task.location_id)} dari sesi ini?\nLine ini tidak bisa direkonsiliasi lagi. Catatan hitung tetap disimpan.`);
+    if (!reason) return;
+    runSessionCorrection(
+      "cancel_stocktake_task",
+      { p_task_id: task.id, p_reason: reason },
+      `Line ${getLocationName(task.location_id)} dibatalkan. Saldo stok tidak berubah.`
+    );
+  }
+
+  function revertReconciliation(task) {
+    const reason = askReason(`Batalkan rekonsiliasi line ${getLocationName(task.location_id)}?\nSaldo dan posisi rak line ini dikembalikan seperti sebelum rekonsiliasi. Hanya bisa jika belum ada Stock In/Out/Pindah di line ini sesudahnya.`);
+    if (!reason) return;
+    runSessionCorrection(
+      "revert_stocktake_reconciliation",
+      { p_task_id: task.id, p_reason: reason },
+      `Rekonsiliasi line ${getLocationName(task.location_id)} dibatalkan. Saldo dikembalikan seperti sebelumnya.`
+    );
   }
 
   function toggleLocation(locationId) {
@@ -418,6 +511,26 @@ export default function StockTake() {
 
     if (!selectedLocationIds.length) {
       setError("Pilih minimal satu lokasi.");
+      return;
+    }
+
+    if (editingSessionId) {
+      await runSessionCorrection(
+        "update_stocktake_session",
+        {
+          p_session_id: editingSessionId,
+          p_name: sessionName.trim(),
+          p_stocktake_date: sessionDate,
+          p_stocktake_type: sessionType,
+          p_allow_full_replacement: sessionType !== "trial" && enableFullReplacement,
+          p_location_ids: selectedLocationIds,
+        },
+        "Sesi Stock Take berhasil diubah.",
+        () => {
+          setShowSessionForm(false);
+          setEditingSessionId(null);
+        }
+      );
       return;
     }
 
@@ -1047,6 +1160,7 @@ export default function StockTake() {
           {sessions.map((session) => (
             <option key={session.id} value={session.id}>
               {session.name} — {session.stocktake_date}
+              {session.status === "cancelled" ? " (Dibatalkan)" : ""}
             </option>
           ))}
         </select>
@@ -1077,6 +1191,54 @@ export default function StockTake() {
             </div>
           </div>
         )}
+
+        {selectedSessionData?.status === "cancelled" && (
+          <p className="mt-3 rounded-lg bg-stone-100 p-3 text-sm text-stone-700">
+            Sesi ini dibatalkan
+            {selectedSessionData.cancel_reason ? `: ${selectedSessionData.cancel_reason}` : "."}
+          </p>
+        )}
+
+        {isSuperAdmin && selectedSessionData && (() => {
+          const notStarted = sessionTasks.length > 0
+            && selectedSessionData.status === "planned"
+            && sessionTasks.every((task) => task.status === "pending");
+          const canCancel = sessionTasks.some(
+            (task) => task.status !== "cancelled" && !task.reconciled_at
+          );
+          if (!notStarted && !canCancel) return null;
+          return (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {notStarted && (
+                <>
+                  <button
+                    onClick={openEditSessionForm}
+                    disabled={saving}
+                    className="rounded-lg border border-green-700 px-3 py-2 text-sm font-medium text-green-800 hover:bg-green-50 disabled:opacity-50"
+                  >
+                    Ubah sesi
+                  </button>
+                  <button
+                    onClick={deleteSession}
+                    disabled={saving}
+                    className="rounded-lg border border-red-600 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Hapus sesi
+                  </button>
+                </>
+              )}
+              {!notStarted && canCancel && (
+                <button
+                  onClick={cancelSession}
+                  disabled={saving}
+                  className="rounded-lg border border-amber-700 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                >
+                  Batalkan sesi
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {!loading && sessions.length === 0 && (
@@ -1245,7 +1407,44 @@ export default function StockTake() {
                         )}
                       </>
                     )}
+
+                    {task.status === "cancelled" && (
+                      <button
+                        onClick={() => openTask(task)}
+                        className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50"
+                      >
+                        Lihat catatan
+                      </button>
+                    )}
+
+                    {isSuperAdmin && task.status !== "cancelled" && !task.reconciled_at
+                      && selectedSessionData?.status !== "cancelled"
+                      && !sessionTasks.every((item) => item.status === "pending") && (
+                        <button
+                          onClick={() => cancelTask(task)}
+                          disabled={saving}
+                          className="rounded-lg border border-amber-700 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          Batalkan line
+                        </button>
+                      )}
+
+                    {isSuperAdmin && task.status !== "cancelled" && task.reconciled_at && (
+                      <button
+                        onClick={() => revertReconciliation(task)}
+                        disabled={saving}
+                        className="rounded-lg border border-red-600 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        Batalkan rekonsiliasi
+                      </button>
+                    )}
                   </div>
+
+                  {task.status === "cancelled" && task.cancel_reason && (
+                    <p className="mt-2 text-xs text-stone-600">
+                      Alasan batal: {task.cancel_reason}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -1959,7 +2158,7 @@ export default function StockTake() {
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 id="stocktake-session-dialog-title" className="text-lg font-bold">
-                  Buat Sesi Stock Take
+                  {editingSessionId ? "Ubah Sesi Stock Take" : "Buat Sesi Stock Take"}
                 </h2>
                 <p className="mt-1 text-xs text-gray-500">
                   Tentukan sesi dan lokasi yang akan dihitung.
@@ -2134,7 +2333,9 @@ export default function StockTake() {
                   className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 py-3 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
                 >
                   <CheckSquare size={17} />
-                  {saving ? "Membuat sesi..." : "Buat Sesi"}
+                  {editingSessionId
+                    ? (saving ? "Menyimpan..." : "Simpan Perubahan")
+                    : (saving ? "Membuat sesi..." : "Buat Sesi")}
                 </button>
               </div>
             </form>
