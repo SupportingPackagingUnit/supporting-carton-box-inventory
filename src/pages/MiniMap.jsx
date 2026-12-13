@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Footprints, LocateFixed, MapPin, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Footprints, LocateFixed, MapPin, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 
@@ -66,6 +67,7 @@ function positionMatchesSearch(position, query) {
 
 export default function MiniMap() {
   const { user, profile, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [selectedRackKey, setSelectedRackKey] = useState(null);
   const [positions, setPositions] = useState([]);
@@ -409,7 +411,17 @@ export default function MiniMap() {
 
   return (
     <main className="mini-map-screen">
-      <h1 className="mini-map-title">Supporting Mini Map</h1>
+      {isSignedIn && (
+        <button
+          type="button"
+          className="mini-map-back"
+          onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/"))}
+          aria-label="Kembali ke aplikasi"
+        >
+          <ArrowLeft size={15} /> Kembali
+        </button>
+      )}
+      <h1 className={`mini-map-title ${isSignedIn ? "mini-map-title-shifted" : ""}`}>Supporting Mini Map</h1>
       <label className="mini-map-search">
         <Search size={19} className="shrink-0 text-gray-500" />
         <input
@@ -551,6 +563,9 @@ export default function MiniMap() {
       <style>{`
         .mini-map-screen { position: fixed; inset: 0; overflow: hidden; background: #f5f7f4; color: #242824; color-scheme: light; }
         .mini-map-title { position: absolute; z-index: 20; top: max(68px, calc(env(safe-area-inset-top) + 68px)); left: max(14px, env(safe-area-inset-left)); margin: 0; padding: 6px 10px; border: 1px solid #e3e8e2; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px #20352218; color: #405344; font-size: 11px; font-weight: 750; line-height: 1.2; text-transform: none; white-space: nowrap; pointer-events: none; }
+        .mini-map-back { position: absolute; z-index: 21; top: max(68px, calc(env(safe-area-inset-top) + 68px)); left: max(14px, env(safe-area-inset-left)); display: flex; height: 28px; align-items: center; gap: 4px; padding: 0 10px 0 8px; border: 1px solid #e3e8e2; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px #20352218; color: #405344; font-size: 11px; font-weight: 750; }
+        .mini-map-back:active { background: #f0f4f0; }
+        .mini-map-title-shifted { left: calc(max(14px, env(safe-area-inset-left)) + 96px); }
         .mini-map-column-totals { position: absolute; z-index: 20; top: max(106px, calc(env(safe-area-inset-top) + 106px)); left: 50%; display: flex; width: min(760px, calc(100% - 24px)); height: 34px; transform: translateX(-50%); align-items: center; gap: 7px; overflow-x: auto; padding: 0 8px; border: 1px solid #e3e8e2; border-radius: 10px; background: #fff; box-shadow: 0 3px 12px #20352212; white-space: nowrap; }
         .mini-map-column-totals-title { position: sticky; left: 0; z-index: 1; padding-right: 4px; background: #fff; color: #405344; font-size: 10px; font-weight: 800; }
         .mini-map-column-total, .mini-map-column-empty { border-radius: 7px; background: #f1f5ef; padding: 5px 7px; color: #4a594c; font-size: 9px; font-weight: 650; }
