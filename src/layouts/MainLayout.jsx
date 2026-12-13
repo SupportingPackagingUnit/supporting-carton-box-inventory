@@ -18,6 +18,7 @@ import {
   PackagePlus,
   PackageMinus,
   QrCode,
+  Map as MapIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -33,6 +34,7 @@ const menuItems = [
   { label: "Pergerakan Stok", path: "/stock-movements", icon: ArrowLeftRight, movementOperatorOnly: true },
   { label: "Stock Take", path: "/stock-take", icon: ClipboardList, stockOperatorOnly: true },
   { label: "Riwayat Transaksi", path: "/transactions", icon: History, stockOperatorOnly: true },
+  { label: "Mini Map", path: "/mini-map", icon: MapIcon, allLoggedIn: true },
 ];
 
 const managementItems = [
@@ -140,6 +142,7 @@ export default function MainLayout() {
 
           {menuItems
             .filter((item) => {
+              if (item.allLoggedIn) return true;
               if (profile?.role === "forklift_operator") return item.path === "/stock-movements";
               if (item.superAdminOnly) return isSuperAdmin;
               if (item.movementOperatorOnly) return canManageInventoryMovements;
