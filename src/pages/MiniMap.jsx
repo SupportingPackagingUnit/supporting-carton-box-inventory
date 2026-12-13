@@ -13,6 +13,21 @@ const standardAreaCodes = [
 ];
 const llAreaCodes = Array.from({ length: 7 }, (_, index) => `LL-${7 - index}`);
 
+// Nama brand singkat: 4 huruf kata pertama + huruf awal kata berikutnya (FORESTWAY BLUE -> FORE·B).
+function shortBrand(brand) {
+  const words = String(brand || "").replace(/[^\p{L}\p{N}\s]/gu, "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const rest = words.slice(1).map((word) => word[0]).join("");
+  return rest ? `${words[0].slice(0, 4)}·${rest}` : words[0].slice(0, 4);
+}
+
+function itemMatchesSearch(item, query) {
+  const normalizedQuery = query.trim().toLocaleLowerCase("id");
+  if (!normalizedQuery) return false;
+  return [item.brand, item.size, item.size_code, item.gsm, item.ream_per_box]
+    .some((value) => String(value ?? "").toLocaleLowerCase("id").includes(normalizedQuery));
+}
+
 function matchesSearch(item, query) {
   const normalizedQuery = query.trim().toLocaleLowerCase("id");
   if (!normalizedQuery) return false;
@@ -33,7 +48,7 @@ function matchesSearch(item, query) {
 export default function MiniMap() {
   const { user, profile, loading: authLoading } = useAuth();
   const [search, setSearch] = useState("");
-  const [selectedPositionId, setSelectedPositionId] = useState(null);
+  const [selectedRackKey, setSelectedRackKey] = useState(null);
   const [positions, setPositions] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -267,17 +282,46 @@ export default function MiniMap() {
       viewport.scrollTop = gesture.mapY * nextZoom - y;
     }
   };
-  const selectedPosition = positions.find((position) => position.id === selectedPositionId);
-
-  const positionsByLocation = useMemo(() => {
+  // Satu kartu per Rak: tumpukan (tingkat) di kolom + baris yang sama disatukan.
+  const racks = useMemo(() => {
     const map = new Map();
     for (const position of positions) {
-      const current = map.get(position.location_code) || [];
-      current.push(position);
-      map.set(position.location_code, current);
+      const key = `${position.location_code}|${position.column_code}|${position.row_number}`;
+      const rack = map.get(key) || {
+        key,
+        location_code: position.location_code,
+        column_code: position.column_code,
+        row_number: position.row_number,
+        positions: [],
+        itemMap: new Map(),
+        bottom_qty: 0,
+        top_qty: 0,
+      };
+      rack.positions.push(position);
+      rack.bottom_qty += position.bottom_qty;
+      rack.top_qty += position.top_qty;
+      for (const item of position.items) {
+        const merged = rack.itemMap.get(item.item_id) || { ...item, bottom_qty: 0, top_qty: 0 };
+        merged.bottom_qty += item.bottom_qty;
+        merged.top_qty += item.top_qty;
+        rack.itemMap.set(item.item_id, merged);
+      }
+      map.set(key, rack);
+    }
+    return [...map.values()].map(({ itemMap, ...rack }) => ({ ...rack, items: [...itemMap.values()] }));
+  }, [positions]);
+
+  const selectedRack = racks.find((rack) => rack.key === selectedRackKey);
+
+  const racksByLocation = useMemo(() => {
+    const map = new Map();
+    for (const rack of racks) {
+      const current = map.get(rack.location_code) || [];
+      current.push(rack);
+      map.set(rack.location_code, current);
     }
     return map;
-  }, [positions]);
+  }, [racks]);
 
   const areaCodes = useMemo(() => {
     const knownCodes = new Set([...standardAreaCodes, ...llAreaCodes]);
@@ -302,6 +346,14 @@ export default function MiniMap() {
       ))
       .map((position) => position.id)),
     [positions, search],
+  );
+
+  const searchActive = search.trim() !== "";
+  const highlightedRacks = useMemo(
+    () => new Set(racks
+      .filter((rack) => rack.positions.some((position) => highlightedPositions.has(position.id)))
+      .map((rack) => rack.key)),
+    [racks, highlightedPositions],
   );
 
   const highlightedLocationCodes = useMemo(
@@ -391,18 +443,20 @@ export default function MiniMap() {
           <div className="warehouse-body">
             <div className="warehouse-area-list" aria-label="Area penyimpanan">
               {areaCodes.map((code) => {
-                const areaPositions = positionsByLocation.get(code) || [];
-                const positionMatches = areaPositions.some((position) => highlightedPositions.has(position.id));
+                const areaRacks = racksByLocation.get(code) || [];
+                const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
                 const highlighted = positionMatches || highlightedLocationCodes.has(code);
 
                 return <div key={code} className={`warehouse-area ${code === "J5" ? "warehouse-area-j5" : ""} ${highlighted ? "warehouse-area-highlight" : ""}`}>
                   <span className="warehouse-area-code">{code}</span>
-                  {areaPositions.length > 0 ? <div className="warehouse-position-grid" aria-label={`Posisi aktif di ${code}`}>
-                    {areaPositions.map((position) => <WarehousePositionCard
-                      key={position.id}
-                      position={position}
-                      highlighted={highlightedPositions.has(position.id)}
-                      onSelect={() => setSelectedPositionId(position.id)}
+                  {areaRacks.length > 0 ? <div className="warehouse-position-grid" aria-label={`Posisi aktif di ${code}`}>
+                    {areaRacks.map((rack) => <WarehouseRackCard
+                      key={rack.key}
+                      rack={rack}
+                      search={search}
+                      highlighted={highlightedRacks.has(rack.key)}
+                      dimmed={searchActive && !highlightedRacks.has(rack.key)}
+                      onSelect={() => setSelectedRackKey(rack.key)}
                     />)}
                   </div> : <div className="warehouse-area-block" />}
                 </div>;
@@ -411,17 +465,19 @@ export default function MiniMap() {
             <div className="warehouse-corridor warehouse-corridor-inner" aria-label="Walking Way" />
             <div className="warehouse-ll-list" aria-label="Area LL">
               {llAreaCodes.map((code, index) => {
-                const areaPositions = positionsByLocation.get(code) || [];
-                const positionMatches = areaPositions.some((position) => highlightedPositions.has(position.id));
+                const areaRacks = racksByLocation.get(code) || [];
+                const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
                 const highlighted = positionMatches || highlightedLocationCodes.has(code);
                 return <div key={code} className={`warehouse-ll-area ${highlighted ? "warehouse-area-highlight" : ""}`} style={{ gridRow: index + 6 }}>
                   <span className="warehouse-area-code">{code}</span>
-                  {areaPositions.length ? <div className="warehouse-position-grid warehouse-position-grid-single">
-                    {areaPositions.map((position) => <WarehousePositionCard
-                      key={position.id}
-                      position={position}
-                      highlighted={highlightedPositions.has(position.id)}
-                      onSelect={() => setSelectedPositionId(position.id)}
+                  {areaRacks.length ? <div className="warehouse-position-grid warehouse-position-grid-single">
+                    {areaRacks.map((rack) => <WarehouseRackCard
+                      key={rack.key}
+                      rack={rack}
+                      search={search}
+                      highlighted={highlightedRacks.has(rack.key)}
+                      dimmed={searchActive && !highlightedRacks.has(rack.key)}
+                      onSelect={() => setSelectedRackKey(rack.key)}
                     />)}
                   </div> : <div className="warehouse-area-block" />}
                 </div>;
@@ -445,34 +501,37 @@ export default function MiniMap() {
         <button type="button" onClick={() => zoomAtCenter(1 / 1.2)} aria-label="Perkecil peta"><Minus size={20} /></button>
       </div>
 
-      {selectedPosition && <div className="mini-map-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedPositionId(null); }}>
+      {selectedRack && <div className="mini-map-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedRackKey(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="mini-map-position-title" className="mini-map-dialog">
           <header className="mini-map-dialog-header">
             <span className="mini-map-dialog-grab" aria-hidden="true" />
             <div>
               <p className="mini-map-dialog-eyebrow">
-                LOKASI {selectedPosition.location_code} · KOLOM {selectedPosition.column_code}
-                {" · BARIS "}{selectedPosition.row_number}
-                {" · TINGKAT "}{selectedPosition.level_number}
+                LOKASI {selectedRack.location_code} · KOLOM {selectedRack.column_code}
               </p>
-              <h2 id="mini-map-position-title">Detail Posisi Gudang</h2>
+              <h2 id="mini-map-position-title">Rak {selectedRack.row_number}</h2>
             </div>
-            <button type="button" onClick={() => setSelectedPositionId(null)} aria-label="Tutup detail"><X size={19} /></button>
+            <button type="button" onClick={() => setSelectedRackKey(null)} aria-label="Tutup detail"><X size={19} /></button>
           </header>
           <div className="mini-map-dialog-items">
-            {selectedPosition.items.map((item) => (
-              <article key={item.item_id} className="mini-map-dialog-item">
-                <h3>{item.brand}</h3>
-                <p>{item.size_code || item.size} · {formatNumber(item.gsm)} GSM · {formatNumber(item.ream_per_box)} Ream/Box</p>
-                <div className="mini-map-dialog-quantities">
-                  <Detail label="Bottom" value={formatNumber(item.bottom_qty)} />
-                  <Detail label="Top" value={formatNumber(item.top_qty)} />
-                </div>
-              </article>
+            {selectedRack.positions.map((position) => (
+              <div key={position.id} className="mini-map-dialog-stack">
+                <p className="mini-map-dialog-stack-title">Tumpukan {position.level_number}</p>
+                {position.items.map((item) => (
+                  <article key={item.item_id} className="mini-map-dialog-item">
+                    <h3>{item.brand}</h3>
+                    <p>{item.size_code || item.size} · {formatNumber(item.gsm)} GSM · {formatNumber(item.ream_per_box)} Ream/Box</p>
+                    <div className="mini-map-dialog-quantities">
+                      <Detail label="Bottom" value={formatNumber(item.bottom_qty)} />
+                      <Detail label="Top" value={formatNumber(item.top_qty)} />
+                    </div>
+                  </article>
+                ))}
+              </div>
             ))}
           </div>
           <p className="mini-map-dialog-note">
-            Total posisi: Bottom {formatNumber(selectedPosition.bottom_qty)} · Top {formatNumber(selectedPosition.top_qty)}
+            Total rak: Bottom {formatNumber(selectedRack.bottom_qty)} · Top {formatNumber(selectedRack.top_qty)}
           </p>
         </section>
       </div>}
@@ -531,6 +590,18 @@ export default function MiniMap() {
         .warehouse-position-item-list { display: grid; gap: 2px; min-width: 0; }
         .warehouse-position-item { overflow: hidden; color: #405344; font-size: 7px; font-weight: 650; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
         .warehouse-position-total { display: flex; gap: 4px; color: #526055; font-size: 7px; font-weight: 700; }
+        .warehouse-position-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+        .warehouse-rack-card { border-top: 3px solid #a0714f; gap: 2px; padding: 5px 6px; }
+        .warehouse-rack-card.warehouse-position-highlight { border-top-color: #5b941e; }
+        .warehouse-rack-dimmed { opacity: .45; }
+        .warehouse-rack-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; color: #314532; font-size: 10px; font-weight: 850; line-height: 1.15; }
+        .warehouse-rack-head small { color: #8a8175; font-size: 7.5px; font-weight: 650; white-space: nowrap; }
+        .warehouse-rack-item { display: flex; min-width: 0; justify-content: space-between; gap: 4px; color: #405344; font-size: 8.5px; font-weight: 700; line-height: 1.2; }
+        .warehouse-rack-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .warehouse-rack-item em { flex-shrink: 0; color: #6b6358; font-size: 8px; font-style: normal; white-space: nowrap; }
+        .warehouse-rack-item-full span { color: #24461a; font-weight: 850; white-space: normal; }
+        .mini-map-dialog-stack { display: grid; gap: 6px; }
+        .mini-map-dialog-stack-title { color: #657267; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
         .warehouse-position-card:focus-visible { outline: 2px solid #426f21; outline-offset: 1px; }
         .warehouse-corridor { position: relative; min-height: 100%; background: #dcefe1; }
         .warehouse-corridor span { position: sticky; top: 50%; display: flex; align-items: center; gap: 5px; padding: 8px 2px; color: #4a7754; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); }
@@ -577,27 +648,28 @@ function Detail({ label, value }) {
   return <div className="mini-map-detail"><p className="mini-map-detail-label">{label}</p><p className="mini-map-detail-value">{value}</p></div>;
 }
 
-function WarehousePositionCard({ position, highlighted, onSelect }) {
+function WarehouseRackCard({ rack, search, highlighted, dimmed, onSelect }) {
   return (
     <button
       type="button"
       onClick={onSelect}
-      className={`warehouse-position-card ${highlighted ? "warehouse-position-highlight" : ""}`}
-      aria-label={`Lokasi ${position.location_code}, kolom ${position.column_code}, baris ${position.row_number}, tingkat ${position.level_number}. ${position.items.length} item. Bottom ${formatNumber(position.bottom_qty)}, Top ${formatNumber(position.top_qty)}. Buka detail.`}
+      className={`warehouse-position-card warehouse-rack-card ${highlighted ? "warehouse-position-highlight" : ""} ${dimmed ? "warehouse-rack-dimmed" : ""}`}
+      aria-label={`Lokasi ${rack.location_code}, kolom ${rack.column_code}, rak ${rack.row_number}. ${rack.positions.length} tumpukan. Bottom ${formatNumber(rack.bottom_qty)}, Top ${formatNumber(rack.top_qty)}. Buka detail.`}
     >
-      <span className="warehouse-position-coordinate">
-        {position.column_code} · B{position.row_number} · T{position.level_number}
+      <span className="warehouse-rack-head">
+        <span>{rack.column_code !== rack.location_code ? `${rack.column_code} · ` : ""}Rak {rack.row_number}</span>
+        <small>{rack.positions.length} tumpuk</small>
       </span>
-      <span className="warehouse-position-item-list">
-        {position.items.map((item) => (
-          <span key={item.item_id} className="warehouse-position-item">
-            {item.brand} · {item.size_code || item.size}
+      {rack.items.map((item) => {
+        const full = highlighted && itemMatchesSearch(item, search);
+        const size = item.size_code || item.size;
+        return (
+          <span key={item.item_id} className={`warehouse-rack-item ${full ? "warehouse-rack-item-full" : ""}`}>
+            <span>{full ? `${item.brand} ${size} ${item.gsm ?? ""}`.trim() : `${shortBrand(item.brand)} ${size}`}</span>
+            <em>{formatNumber(item.bottom_qty)}/{formatNumber(item.top_qty)}</em>
           </span>
-        ))}
-      </span>
-      <span className="warehouse-position-total">
-        B {formatNumber(position.bottom_qty)} · T {formatNumber(position.top_qty)}
-      </span>
+        );
+      })}
     </button>
   );
 }
