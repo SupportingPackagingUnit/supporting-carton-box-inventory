@@ -487,7 +487,7 @@ export default function StockIn() {
       </div>
 
       {showForm && createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="stock-in-dialog-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) resetForm(); }}>
-      <section className="h-full w-full max-w-5xl overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:rounded-xl sm:border sm:border-gray-200">
+      <section className="h-full w-full max-w-5xl overflow-y-auto bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-xl sm:border sm:border-gray-200">
         <div className="sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-4 py-3 sm:px-5 sm:py-4">
           <div>
             <h2 id="stock-in-dialog-title" className="font-semibold text-gray-800">

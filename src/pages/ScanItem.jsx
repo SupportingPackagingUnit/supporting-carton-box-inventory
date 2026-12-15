@@ -32,7 +32,7 @@ function ActionDialog({ title, subtitle, busy, onClose, onSubmit, submitLabel, c
           event.preventDefault();
           onSubmit();
         }}
-        className="sheet-up max-h-[95vh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl"
+        className="sheet-up max-h-[95dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

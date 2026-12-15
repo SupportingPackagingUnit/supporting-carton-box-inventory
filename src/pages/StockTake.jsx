@@ -1935,7 +1935,7 @@ export default function StockTake() {
       {/* FORM TAMBAH / EDIT CATATAN */}
       {showEntryForm && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white shadow-xl">
+          <div className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 className="text-lg font-bold">
@@ -2106,7 +2106,7 @@ export default function StockTake() {
                 />
               </div>
 
-              <div className="flex gap-2 border-t pt-4">
+              <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex gap-2 border-t bg-white px-5 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
                 <button
                   type="button"
                   onClick={() => setShowEntryForm(false)}
@@ -2223,7 +2223,7 @@ export default function StockTake() {
           aria-modal="true"
           aria-labelledby="stocktake-session-dialog-title"
         >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b p-5">
               <div>
                 <h2 id="stocktake-session-dialog-title" className="text-lg font-bold">

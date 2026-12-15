@@ -70,7 +70,7 @@ function Modal({ children, onClose, wide = false }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="inventory-detail-title"
-        className={`relative max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-white shadow-2xl ${
+        className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-2xl bg-white shadow-2xl ${
           wide ? "max-w-5xl" : "max-w-2xl"
         }`}
       >
