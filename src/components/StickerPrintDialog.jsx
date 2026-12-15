@@ -84,7 +84,7 @@ export default function StickerPrintDialog({ job, onClose }) {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <div className="max-h-[95vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl">
+      <div className="max-h-[95dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b px-5 py-4">
           <div>
             <h2 className="text-lg font-bold text-gray-800">Cetak Stiker</h2>
