@@ -21,6 +21,7 @@ import Home from "./pages/Home";
 import ExportStock from "./pages/ExportStock";
 import ActivityLog from "./pages/ActivityLog";
 import BackExitGuard from "./components/BackExitGuard";
+import UpdateNotice from "./components/UpdateNotice";
 
 const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
 
@@ -216,6 +217,7 @@ VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key`}
     <AuthProvider>
       <AppRoutes />
       <BackExitGuard />
+      <UpdateNotice />
     </AuthProvider>
   );
 }
