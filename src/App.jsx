@@ -19,6 +19,7 @@ import ScanItem from "./pages/ScanItem";
 import PublicItemInfo from "./pages/PublicItemInfo";
 import Home from "./pages/Home";
 import ExportStock from "./pages/ExportStock";
+import ActivityLog from "./pages/ActivityLog";
 import BackExitGuard from "./components/BackExitGuard";
 
 const STOCK_ROLES = ["super_admin", "supporting_admin", "supporting_operator"];
@@ -153,6 +154,15 @@ function AppRoutes() {
           element={
             <ProtectedRoute superAdminOnly>
               <ExportStock />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="activity-log"
+          element={
+            <ProtectedRoute superAdminOnly>
+              <ActivityLog />
             </ProtectedRoute>
           }
         />

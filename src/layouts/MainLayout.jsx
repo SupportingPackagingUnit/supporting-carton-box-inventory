@@ -20,6 +20,7 @@ import {
   QrCode,
   FileSpreadsheet,
   Map as MapIcon,
+  Activity,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
@@ -48,6 +49,7 @@ const managementItems = [
     adminOnly: true,
   },
   { label: "Export Stok (Excel)", path: "/export-stock", icon: FileSpreadsheet, superAdminOnly: true },
+  { label: "Log Aktivitas", path: "/activity-log", icon: Activity, superAdminOnly: true },
 ];
 
 export default function MainLayout() {
@@ -82,6 +84,7 @@ export default function MainLayout() {
     "/master-items": "Master Brand & Size",
     "/master-locations": "Master Lokasi",
     "/export-stock": "Export Stok",
+    "/activity-log": "Log Aktivitas",
   };
   const formattedDate = new Intl.DateTimeFormat("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta",
