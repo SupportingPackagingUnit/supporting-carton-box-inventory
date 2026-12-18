@@ -211,3 +211,6 @@ REVOKE ALL ON FUNCTION public.log_failed_login(text, text, text, text, text, tex
 GRANT EXECUTE ON FUNCTION public.log_failed_login(text, text, text, text, text, text) TO anon, authenticated;
 
 COMMIT;
+
+-- Supaya API Supabase langsung mengenali tabel & fungsi baru.
+NOTIFY pgrst, 'reload schema';

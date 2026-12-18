@@ -122,7 +122,7 @@ export default function ActivityLog() {
     } catch (loadError) {
       const message = loadError.message || "";
       setError(/app_activity_logs|schema cache|does not exist/i.test(message)
-        ? "Tabel log belum dipasang. Jalankan file SQL 20261218050000_app_activity_logs.sql di SQL Editor Supabase."
+        ? `Tabel log belum dipasang atau belum dikenali. Jalankan file SQL 20261218050000_app_activity_logs.sql di SQL Editor Supabase. (Detail: ${message})`
         : `Gagal memuat log: ${message}`);
       setRows([]);
     } finally {
