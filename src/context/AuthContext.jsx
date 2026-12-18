@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { supabase } from "../lib/supabase";
+import { logActivity, logFailedLogin, logOpenIfIdle, markActive } from "../lib/activity";
 
 const AuthContext = createContext(null);
 
@@ -121,6 +122,7 @@ export function AuthProvider({ children }) {
         // Gunakan pesan umum jika respons tidak dapat dibaca.
       }
 
+      if (error.context?.status === 401) logFailedLogin(username);
       throw new Error(message);
     }
 
@@ -135,6 +137,9 @@ export function AuthProvider({ children }) {
       throw new Error("Respons login tidak valid.");
     }
 
+    // Tandai aktif dulu supaya login tidak juga tercatat sebagai "Buka aplikasi".
+    markActive();
+
     const { data: sessionData, error: sessionError } =
       await supabase.auth.setSession({
         access_token: data.session.access_token,
@@ -143,14 +148,40 @@ export function AuthProvider({ children }) {
 
     if (sessionError) throw sessionError;
 
+    logActivity("login");
+
     return sessionData;
   }
 
   async function logout() {
+    await logActivity("logout");
+
     const { error } = await supabase.auth.signOut();
 
     if (error) throw error;
   }
+
+  // Catat "Buka aplikasi" saat aplikasi dibuka / kembali dipakai setelah 30 menit.
+  const activeUserId = user && profile?.is_active ? user.id : null;
+  useEffect(() => {
+    if (!activeUserId) return undefined;
+
+    logOpenIfIdle();
+
+    function onVisibility() {
+      if (document.visibilityState === "visible") logOpenIfIdle();
+      else markActive();
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") markActive();
+    }, 60 * 1000);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [activeUserId]);
 
   const value = {
     session,
