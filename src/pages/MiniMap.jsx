@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Footprints, LocateFixed, MapPin, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -13,6 +13,8 @@ const standardAreaCodes = [
   ...Array.from({ length: 13 }, (_, index) => `J${13 - index}`),
 ];
 const llAreaCodes = Array.from({ length: 7 }, (_, index) => `LL-${7 - index}`);
+
+const clampZoom = (value) => Math.min(8, Math.max(0.25, value));
 
 // Nama brand singkat: 4 huruf kata pertama + huruf awal kata berikutnya (FORESTWAY BLUE -> FORE·B).
 function shortBrand(brand) {
@@ -68,19 +70,23 @@ function positionMatchesSearch(position, query) {
 export default function MiniMap() {
   const { user, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  // Kotak ketik selalu didahulukan; penanda di denah menyusul sesaat kemudian.
+  const search = useDeferredValue(searchInput);
   const [selectedRackKey, setSelectedRackKey] = useState(null);
   const [positions, setPositions] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState(1);
+  // anchor = titik denah yang harus tetap di bawah jari/kursor setelah zoom berubah.
+  const [view, setView] = useState({ zoom: 1, anchor: null });
+  const { zoom } = view;
   const [layoutSize, setLayoutSize] = useState({ width: 0, height: 0 });
   const viewportRef = useRef(null);
   const layoutRef = useRef(null);
-  const pinchRef = useRef(null);
-  const clampZoom = (value) => Math.min(8, Math.max(0.25, value));
+  const frameRef = useRef(null);
+  const zoomRef = useRef(1);
 
   const isSignedIn = Boolean(user?.id && profile?.is_active);
 
@@ -234,75 +240,90 @@ export default function MiniMap() {
     return () => observer.disconnect();
   }, []);
 
-  const zoomAround = (nextZoom, clientX, clientY) => {
+  // Titik denah (skala 100%) yang sedang berada di koordinat layar ini.
+  const anchorAt = useCallback((clientX, clientY) => {
+    const rect = frameRef.current.getBoundingClientRect();
+    return {
+      mapX: (clientX - rect.left) / zoomRef.current,
+      mapY: (clientY - rect.top) / zoomRef.current,
+      clientX,
+      clientY,
+    };
+  }, []);
+
+  const zoomTo = useCallback((nextZoom, anchor) => {
+    zoomRef.current = clampZoom(nextZoom);
+    setView({ zoom: zoomRef.current, anchor });
+  }, []);
+
+  // Setelah ukuran denah berubah, geser agar titik anchor tetap di tempatnya.
+  useLayoutEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
-    const rect = viewport.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    const mapX = (viewport.scrollLeft + x) / zoom;
-    const mapY = (viewport.scrollTop + y) / zoom;
-    setZoom(nextZoom);
-    requestAnimationFrame(() => {
-      viewport.scrollLeft = mapX * nextZoom - x;
-      viewport.scrollTop = mapY * nextZoom - y;
-    });
-  };
+    const { anchor } = view;
+    if (!viewport || !anchor) return;
+    const rect = frameRef.current.getBoundingClientRect();
+    viewport.scrollLeft += rect.left + anchor.mapX * view.zoom - anchor.clientX;
+    viewport.scrollTop += rect.top + anchor.mapY * view.zoom - anchor.clientY;
+  }, [view]);
 
   const zoomAtCenter = (factor) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const rect = viewport.getBoundingClientRect();
-    zoomAround(clampZoom(zoom * factor), rect.left + rect.width / 2, rect.top + rect.height / 2);
+    zoomTo(zoomRef.current * factor, anchorAt(rect.left + rect.width / 2, rect.top + rect.height / 2));
   };
 
-  const onMapWheel = (event) => {
-    if (event.target.closest("input, .mini-map-zoom-controls")) return;
-    event.preventDefault();
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    zoomAround(clampZoom(zoom * factor), event.clientX, event.clientY);
-  };
+  // Geser satu jari ditangani browser (touch-action: pan-x pan-y) supaya mulus dan
+  // tetap meluncur setelah jari diangkat. Di sini hanya cubit dua jari dan roda mouse.
+  // Listener dipasang manual karena listener React untuk touchmove/wheel bersifat
+  // pasif sehingga preventDefault() tidak berlaku.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (authLoading || !viewport) return undefined;
+    let pinch = null;
 
-  const touchDistance = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
-  const onMapTouchStart = (event) => {
-    if (event.target.closest("input") || (event.touches.length === 1 && event.target.closest("button"))) return;
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    if (event.touches.length === 1) {
-      const touch = event.touches[0];
-      pinchRef.current = { type: "pan", x: touch.clientX, y: touch.clientY, scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop };
-    } else if (event.touches.length === 2) {
-      const rect = viewport.getBoundingClientRect();
-      const x = (event.touches[0].clientX + event.touches[1].clientX) / 2 - rect.left;
-      const y = (event.touches[0].clientY + event.touches[1].clientY) / 2 - rect.top;
-      pinchRef.current = {
-        type: "pinch",
-        distance: touchDistance(event.touches),
-        zoom,
-        mapX: (viewport.scrollLeft + x) / zoom,
-        mapY: (viewport.scrollTop + y) / zoom,
-      };
-    }
-  };
-  const onMapTouchMove = (event) => {
-    const viewport = viewportRef.current;
-    const gesture = pinchRef.current;
-    if (!viewport || !gesture) return;
-    event.preventDefault();
-    if (event.touches.length === 1 && gesture.type === "pan") {
-      const touch = event.touches[0];
-      viewport.scrollLeft = gesture.scrollLeft + gesture.x - touch.clientX;
-      viewport.scrollTop = gesture.scrollTop + gesture.y - touch.clientY;
-    } else if (event.touches.length === 2) {
-      const rect = viewport.getBoundingClientRect();
-      const x = (event.touches[0].clientX + event.touches[1].clientX) / 2 - rect.left;
-      const y = (event.touches[0].clientY + event.touches[1].clientY) / 2 - rect.top;
-      const nextZoom = clampZoom(gesture.zoom * touchDistance(event.touches) / gesture.distance);
-      setZoom(nextZoom);
-      viewport.scrollLeft = gesture.mapX * nextZoom - x;
-      viewport.scrollTop = gesture.mapY * nextZoom - y;
-    }
-  };
+    const readTouches = ([a, b]) => ({
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    });
+    const onTouchStart = (event) => {
+      if (event.touches.length !== 2) return;
+      const { x, y, distance } = readTouches(event.touches);
+      pinch = { distance, zoom: zoomRef.current, anchor: anchorAt(x, y) };
+      layoutRef.current.style.willChange = "transform";
+    };
+    const onTouchMove = (event) => {
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      const { x, y, distance } = readTouches(event.touches);
+      zoomTo(pinch.zoom * distance / pinch.distance, { ...pinch.anchor, clientX: x, clientY: y });
+    };
+    const onTouchEnd = (event) => {
+      if (!pinch || event.touches.length >= 2) return;
+      pinch = null;
+      layoutRef.current.style.willChange = "";
+    };
+    const onWheel = (event) => {
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoomTo(zoomRef.current * factor, anchorAt(event.clientX, event.clientY));
+    };
+
+    viewport.addEventListener("touchstart", onTouchStart, { passive: true });
+    viewport.addEventListener("touchmove", onTouchMove, { passive: false });
+    viewport.addEventListener("touchend", onTouchEnd);
+    viewport.addEventListener("touchcancel", onTouchEnd);
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener("touchstart", onTouchStart);
+      viewport.removeEventListener("touchmove", onTouchMove);
+      viewport.removeEventListener("touchend", onTouchEnd);
+      viewport.removeEventListener("touchcancel", onTouchEnd);
+      viewport.removeEventListener("wheel", onWheel);
+    };
+  }, [authLoading, anchorAt, zoomTo]);
+
   // Satu kartu per Rak: tumpukan (tingkat) di kolom + baris yang sama disatukan.
   const racks = useMemo(() => {
     const map = new Map();
@@ -362,7 +383,6 @@ export default function MiniMap() {
     [positions, search],
   );
 
-  const searchActive = search.trim() !== "";
   const highlightedRacks = useMemo(
     () => new Set(racks
       .filter((rack) => rack.positions.some((position) => highlightedPositions.has(position.id)))
@@ -392,7 +412,7 @@ export default function MiniMap() {
   }, [positions]);
 
   const resetMapView = () => {
-    setZoom(1);
+    zoomTo(1, null);
     requestAnimationFrame(() => {
       const viewport = viewportRef.current;
       if (!viewport) return;
@@ -426,12 +446,12 @@ export default function MiniMap() {
         <Search size={19} className="shrink-0 text-gray-500" />
         <input
           autoComplete="off"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
           placeholder="Cari barang atau area"
           aria-label="Cari barang atau area"
         />
-        {search && <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian"><X size={18} /></button>}
+        {searchInput && <button type="button" onClick={() => setSearchInput("")} aria-label="Hapus pencarian"><X size={18} /></button>}
         <button type="button" onClick={loadMapData} disabled={refreshing} aria-label="Refresh posisi gudang">
           <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
         </button>
@@ -452,67 +472,17 @@ export default function MiniMap() {
 
       {error && <div className="mini-map-data-error" role="alert">{error}</div>}
 
-      <div ref={viewportRef} className="mini-map-viewport" aria-label="Denah gudang mini map" onWheel={onMapWheel} onTouchStart={onMapTouchStart} onTouchMove={onMapTouchMove} onTouchEnd={() => { pinchRef.current = null; }} onTouchCancel={() => { pinchRef.current = null; }}>
-        <div className="warehouse-map-frame" style={{ width: layoutSize.width ? `${layoutSize.width * zoom}px` : `calc(min(1200px, 100vw - 24px) * ${zoom})`, minWidth: `calc(760px * ${zoom})`, height: layoutSize.height ? `${layoutSize.height * zoom}px` : undefined }}>
+      <div ref={viewportRef} className="mini-map-viewport" aria-label="Denah gudang mini map">
+        <div ref={frameRef} className="warehouse-map-frame" style={{ width: layoutSize.width ? `${layoutSize.width * zoom}px` : `calc(min(1200px, 100vw - 24px) * ${zoom})`, minWidth: `calc(760px * ${zoom})`, height: layoutSize.height ? `${layoutSize.height * zoom}px` : undefined }}>
           <div ref={layoutRef} className="warehouse-layout" style={{ transform: `scale(${zoom})` }}>
-          <div className="warehouse-top">
-            <div className="warehouse-tps">TPS</div>
-            <div className="warehouse-sortir">Sortir Area</div>
-            <div className="warehouse-facilities">
-              <div className="facility-row"><div className="facility-pill">TOILET</div><div className="facility-pill">MUSHOLA</div><div className="warehouse-location-marker" aria-label="Lokasi office"><MapPin size={26} fill="currentColor" strokeWidth={2.2} /></div></div>
-              <div className="facility-pill">OFFICE SUPPORTING</div>
-              <div className="facility-pill office-warehouse">OFFICE WAREHOUSE</div>
-            </div>
-          </div>
-          <div className="warehouse-body">
-            <div className="warehouse-area-list" aria-label="Area penyimpanan">
-              {areaCodes.map((code) => {
-                const areaRacks = racksByLocation.get(code) || [];
-                const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
-                const highlighted = positionMatches || highlightedLocationCodes.has(code);
-
-                return <div key={code} className={`warehouse-area ${code === "J5" ? "warehouse-area-j5" : ""} ${highlighted ? "warehouse-area-highlight" : ""}`}>
-                  <span className="warehouse-area-code">{code}</span>
-                  {areaRacks.length > 0 ? <div className="warehouse-position-grid" aria-label={`Posisi aktif di ${code}`}>
-                    {areaRacks.map((rack) => <WarehouseRackCard
-                      key={rack.key}
-                      rack={rack}
-                      search={search}
-                      highlighted={highlightedRacks.has(rack.key)}
-                      dimmed={searchActive && !highlightedRacks.has(rack.key)}
-                      onSelect={() => setSelectedRackKey(rack.key)}
-                    />)}
-                  </div> : <div className="warehouse-area-block" />}
-                </div>;
-              })}
-            </div>
-            <div className="warehouse-corridor warehouse-corridor-inner" aria-label="Walking Way" />
-            <div className="warehouse-ll-list" aria-label="Area LL">
-              {llAreaCodes.map((code, index) => {
-                const areaRacks = racksByLocation.get(code) || [];
-                const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
-                const highlighted = positionMatches || highlightedLocationCodes.has(code);
-                return <div key={code} className={`warehouse-ll-area ${highlighted ? "warehouse-area-highlight" : ""}`} style={{ gridRow: index + 6 }}>
-                  <span className="warehouse-area-code">{code}</span>
-                  {areaRacks.length ? <div className="warehouse-position-grid warehouse-position-grid-single">
-                    {areaRacks.map((rack) => <WarehouseRackCard
-                      key={rack.key}
-                      rack={rack}
-                      search={search}
-                      highlighted={highlightedRacks.has(rack.key)}
-                      dimmed={searchActive && !highlightedRacks.has(rack.key)}
-                      onSelect={() => setSelectedRackKey(rack.key)}
-                    />)}
-                  </div> : <div className="warehouse-area-block" />}
-                </div>;
-              })}
-            </div>
-            <div className="warehouse-corridor warehouse-corridor-outer" aria-label="Walking Way"><span><Footprints size={14} aria-hidden="true" />Walking Way</span></div>
-            <div className="warehouse-temp-zone" aria-label="Penyimpanan sementara">
-              <div className="warehouse-temp-area">PENYIMPANAN<br />SEMENTARA</div>
-              <div className="warehouse-temp-walkway" aria-hidden="true" />
-            </div>
-          </div>
+            <WarehouseFloor
+              areaCodes={areaCodes}
+              racksByLocation={racksByLocation}
+              highlightedRacks={highlightedRacks}
+              highlightedLocationCodes={highlightedLocationCodes}
+              search={search}
+              onSelectRack={setSelectedRackKey}
+            />
         </div>
         </div>
       </div>
@@ -580,7 +550,7 @@ export default function MiniMap() {
         .mini-map-dialog-header button { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #5b625d; }
         .mini-map-search button:hover, .mini-map-dialog-header button:hover { background: #f0f2f0; }
         .mini-map-search:focus-within { border-color: #9cbe80; box-shadow: 0 0 0 3px #79b94720, 0 3px 12px #20352218; }
-        .mini-map-viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 148px 12px 24px; touch-action: none; }
+        .mini-map-viewport { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 148px 12px 24px; touch-action: pan-x pan-y; }
         .warehouse-map-frame { position: relative; margin: 0 auto; }
         .warehouse-layout { width: min(1200px, calc(100vw - 24px)); min-width: 760px; transform-origin: top left; border-radius: 18px; background: #fbfcfa; box-shadow: 0 3px 12px #2035220c; }
         .mini-map-zoom-controls { position: absolute; z-index: 20; right: max(14px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 2px; padding: 6px; border: 1px solid #e0e5df; border-radius: 14px; background: white; box-shadow: 0 4px 14px #20352220; }
@@ -675,11 +645,85 @@ function Detail({ label, value }) {
   return <div className="mini-map-detail"><p className="mini-map-detail-label">{label}</p><p className="mini-map-detail-value">{value}</p></div>;
 }
 
-function WarehouseRackCard({ rack, search, highlighted, dimmed, onSelect }) {
+// Isi denah dipisah dan di-memo supaya zoom dan buka detail tidak menggambar ulang semua kartu Rak.
+const WarehouseFloor = memo(function WarehouseFloor({
+  areaCodes,
+  racksByLocation,
+  highlightedRacks,
+  highlightedLocationCodes,
+  search,
+  onSelectRack,
+}) {
+  const searchActive = search.trim() !== "";
+  return (
+    <>
+      <div className="warehouse-top">
+        <div className="warehouse-tps">TPS</div>
+        <div className="warehouse-sortir">Sortir Area</div>
+        <div className="warehouse-facilities">
+          <div className="facility-row"><div className="facility-pill">TOILET</div><div className="facility-pill">MUSHOLA</div><div className="warehouse-location-marker" aria-label="Lokasi office"><MapPin size={26} fill="currentColor" strokeWidth={2.2} /></div></div>
+          <div className="facility-pill">OFFICE SUPPORTING</div>
+          <div className="facility-pill office-warehouse">OFFICE WAREHOUSE</div>
+        </div>
+      </div>
+      <div className="warehouse-body">
+        <div className="warehouse-area-list" aria-label="Area penyimpanan">
+          {areaCodes.map((code) => {
+            const areaRacks = racksByLocation.get(code) || [];
+            const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
+            const highlighted = positionMatches || highlightedLocationCodes.has(code);
+
+            return <div key={code} className={`warehouse-area ${code === "J5" ? "warehouse-area-j5" : ""} ${highlighted ? "warehouse-area-highlight" : ""}`}>
+              <span className="warehouse-area-code">{code}</span>
+              {areaRacks.length > 0 ? <div className="warehouse-position-grid" aria-label={`Posisi aktif di ${code}`}>
+                {areaRacks.map((rack) => <WarehouseRackCard
+                  key={rack.key}
+                  rack={rack}
+                  search={highlightedRacks.has(rack.key) ? search : ""}
+                  highlighted={highlightedRacks.has(rack.key)}
+                  dimmed={searchActive && !highlightedRacks.has(rack.key)}
+                  onSelect={onSelectRack}
+                />)}
+              </div> : <div className="warehouse-area-block" />}
+            </div>;
+          })}
+        </div>
+        <div className="warehouse-corridor warehouse-corridor-inner" aria-label="Walking Way" />
+        <div className="warehouse-ll-list" aria-label="Area LL">
+          {llAreaCodes.map((code, index) => {
+            const areaRacks = racksByLocation.get(code) || [];
+            const positionMatches = areaRacks.some((rack) => highlightedRacks.has(rack.key));
+            const highlighted = positionMatches || highlightedLocationCodes.has(code);
+            return <div key={code} className={`warehouse-ll-area ${highlighted ? "warehouse-area-highlight" : ""}`} style={{ gridRow: index + 6 }}>
+              <span className="warehouse-area-code">{code}</span>
+              {areaRacks.length ? <div className="warehouse-position-grid warehouse-position-grid-single">
+                {areaRacks.map((rack) => <WarehouseRackCard
+                  key={rack.key}
+                  rack={rack}
+                  search={highlightedRacks.has(rack.key) ? search : ""}
+                  highlighted={highlightedRacks.has(rack.key)}
+                  dimmed={searchActive && !highlightedRacks.has(rack.key)}
+                  onSelect={onSelectRack}
+                />)}
+              </div> : <div className="warehouse-area-block" />}
+            </div>;
+          })}
+        </div>
+        <div className="warehouse-corridor warehouse-corridor-outer" aria-label="Walking Way"><span><Footprints size={14} aria-hidden="true" />Walking Way</span></div>
+        <div className="warehouse-temp-zone" aria-label="Penyimpanan sementara">
+          <div className="warehouse-temp-area">PENYIMPANAN<br />SEMENTARA</div>
+          <div className="warehouse-temp-walkway" aria-hidden="true" />
+        </div>
+      </div>
+    </>
+  );
+});
+
+const WarehouseRackCard = memo(function WarehouseRackCard({ rack, search, highlighted, dimmed, onSelect }) {
   return (
     <button
       type="button"
-      onClick={onSelect}
+      onClick={() => onSelect(rack.key)}
       className={`warehouse-position-card warehouse-rack-card ${highlighted ? "warehouse-position-highlight" : ""} ${dimmed ? "warehouse-rack-dimmed" : ""}`}
       aria-label={`Lokasi ${rack.location_code}, kolom ${rack.column_code}, rak ${rack.row_number}. ${rack.positions.length} tumpukan. Bottom ${formatNumber(rack.bottom_qty)}, Top ${formatNumber(rack.top_qty)}. Buka detail.`}
     >
@@ -699,4 +743,4 @@ function WarehouseRackCard({ rack, search, highlighted, dimmed, onSelect }) {
       })}
     </button>
   );
-}
+});
