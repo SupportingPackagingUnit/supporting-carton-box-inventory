@@ -83,9 +83,11 @@ export default function MiniMap() {
   const [view, setView] = useState({ zoom: 1, anchor: null });
   const { zoom } = view;
   const [layoutSize, setLayoutSize] = useState({ width: 0, height: 0 });
+  const searchInputRef = useRef(null);
   const viewportRef = useRef(null);
   const layoutRef = useRef(null);
   const frameRef = useRef(null);
+  const zoomLabelRef = useRef(null);
   const zoomRef = useRef(1);
 
   const isSignedIn = Boolean(user?.id && profile?.is_active);
@@ -260,7 +262,10 @@ export default function MiniMap() {
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const { anchor } = view;
-    if (!viewport || !anchor) return;
+    if (!viewport) return;
+    // Buang sisa transform sementara dari gerakan cubit.
+    layoutRef.current.style.transform = `scale(${view.zoom})`;
+    if (!anchor) return;
     const rect = frameRef.current.getBoundingClientRect();
     viewport.scrollLeft += rect.left + anchor.mapX * view.zoom - anchor.clientX;
     viewport.scrollTop += rect.top + anchor.mapY * view.zoom - anchor.clientY;
@@ -287,22 +292,55 @@ export default function MiniMap() {
       y: (a.clientY + b.clientY) / 2,
       distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
     });
+    // Selama dicubit, denah hanya di-transform (dikerjakan GPU): tanpa render React,
+    // tanpa mengubah ukuran, tanpa scroll. Zoom sebenarnya diterapkan saat jari diangkat.
     const onTouchStart = (event) => {
       if (event.touches.length !== 2) return;
       const { x, y, distance } = readTouches(event.touches);
-      pinch = { distance, zoom: zoomRef.current, anchor: anchorAt(x, y) };
+      const box = viewport.getBoundingClientRect();
+      const frame = frameRef.current.getBoundingClientRect();
+      const padding = getComputedStyle(viewport);
+      pinch = {
+        distance,
+        zoom: zoomRef.current,
+        anchor: anchorAt(x, y),
+        frame,
+        width: frame.width / zoomRef.current,
+        height: frame.height / zoomRef.current,
+        minLeft: box.left + parseFloat(padding.paddingLeft),
+        maxRight: box.left + viewport.clientWidth - parseFloat(padding.paddingRight),
+        minTop: box.top + parseFloat(padding.paddingTop),
+        maxBottom: box.top + viewport.clientHeight - parseFloat(padding.paddingBottom),
+      };
       layoutRef.current.style.willChange = "transform";
     };
     const onTouchMove = (event) => {
       if (!pinch || event.touches.length !== 2) return;
       if (event.cancelable) event.preventDefault();
       const { x, y, distance } = readTouches(event.touches);
-      zoomTo(pinch.zoom * distance / pinch.distance, { ...pinch.anchor, clientX: x, clientY: y });
+      const nextZoom = clampZoom(pinch.zoom * distance / pinch.distance);
+      pinch.anchor = { ...pinch.anchor, clientX: x, clientY: y };
+      zoomRef.current = nextZoom;
+
+      // Batas geser dibuat sama dengan batas scroll supaya denah tidak melompat saat jari diangkat.
+      const { frame, minLeft, maxRight, minTop, maxBottom } = pinch;
+      const width = pinch.width * nextZoom;
+      const height = pinch.height * nextZoom;
+      const left = width <= maxRight - minLeft
+        ? (minLeft + maxRight - width) / 2
+        : Math.min(minLeft, Math.max(maxRight - width, x - pinch.anchor.mapX * nextZoom));
+      const top = height <= maxBottom - minTop
+        ? minTop
+        : Math.min(minTop, Math.max(maxBottom - height, y - pinch.anchor.mapY * nextZoom));
+      layoutRef.current.style.transform = `translate(${left - frame.left}px, ${top - frame.top}px) scale(${nextZoom})`;
+      zoomLabelRef.current.textContent = `${Math.round(nextZoom * 100)}%`;
     };
     const onTouchEnd = (event) => {
       if (!pinch || event.touches.length >= 2) return;
+      const { anchor } = pinch;
       pinch = null;
       layoutRef.current.style.willChange = "";
+      zoomTo(zoomRef.current, anchor);
     };
     const onWheel = (event) => {
       event.preventDefault();
@@ -442,20 +480,31 @@ export default function MiniMap() {
         </button>
       )}
       <h1 className={`mini-map-title ${isSignedIn ? "mini-map-title-shifted" : ""}`}>Supporting Mini Map</h1>
-      <label className="mini-map-search">
-        <Search size={19} className="shrink-0 text-gray-500" />
-        <input
-          autoComplete="off"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Cari barang atau area"
-          aria-label="Cari barang atau area"
-        />
-        {searchInput && <button type="button" onClick={() => setSearchInput("")} aria-label="Hapus pencarian"><X size={18} /></button>}
-        <button type="button" onClick={loadMapData} disabled={refreshing} aria-label="Refresh posisi gudang">
-          <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
-        </button>
-      </label>
+      {/* Enter di keyboard HP = selesai mengetik: lepas fokus supaya keyboard tertutup. */}
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          searchInputRef.current?.blur();
+        }}
+      >
+        <label className="mini-map-search">
+          <Search size={19} className="shrink-0 text-gray-500" />
+          <input
+            ref={searchInputRef}
+            autoComplete="off"
+            enterKeyHint="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Cari barang atau area"
+            aria-label="Cari barang atau area"
+          />
+          {searchInput && <button type="button" onClick={() => setSearchInput("")} aria-label="Hapus pencarian"><X size={18} /></button>}
+          <button type="button" onClick={loadMapData} disabled={refreshing} aria-label="Refresh posisi gudang">
+            <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
+          </button>
+        </label>
+      </form>
 
       <div className="mini-map-column-totals" aria-label="Total stok per kolom">
         <span className="mini-map-column-totals-title">Total kolom</span>
@@ -491,7 +540,7 @@ export default function MiniMap() {
         <button type="button" onClick={resetMapView} aria-label="Kembali ke tampilan awal"><LocateFixed size={19} /></button>
         <span className="mini-map-control-divider" />
         <button type="button" onClick={() => zoomAtCenter(1.2)} aria-label="Perbesar peta"><Plus size={20} /></button>
-        <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+        <span ref={zoomLabelRef} aria-live="polite">{`${Math.round(zoom * 100)}%`}</span>
         <button type="button" onClick={() => zoomAtCenter(1 / 1.2)} aria-label="Perkecil peta"><Minus size={20} /></button>
       </div>
 
