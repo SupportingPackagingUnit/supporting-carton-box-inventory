@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, RefreshCw } from "lucide-react";
+import { Download, FileText, RefreshCw, Share2 } from "lucide-react";
 import { buildLabelPdf } from "../lib/labelPdf";
 import { downloadBlob } from "../lib/xlsx";
 import { useStockExport } from "../lib/useStockExport";
@@ -9,32 +9,64 @@ import NoticeDialog from "../components/NoticeDialog";
 const fmt = (value) => Number(value || 0).toLocaleString("id-ID");
 const MANY_PAGES = 100;
 
+// Menu berbagi bawaan HP (WhatsApp, Gmail, dll). Tidak semua browser mendukung kirim file.
+const canShareFiles = (() => {
+  try {
+    return Boolean(navigator.canShare?.({ files: [new File([""], "label.pdf", { type: "application/pdf" })] }));
+  } catch {
+    return false;
+  }
+})();
+
 export default function ExportLabel() {
   const stock = useStockExport();
   const { rowsByLocation, loading, error, load, chosenLocations, summary, fileSuffix } = stock;
   const [notice, setNotice] = useState(null);
 
-  function handleExport() {
+  const [sharing, setSharing] = useState(false);
+
+  function createPdf() {
+    const labels = chosenLocations
+      .flatMap((location) => rowsByLocation.get(Number(location.id)) || [])
+      .map((row) => ({
+        line: row.line,
+        brand: row.item.brand,
+        size: row.item.size || row.item.size_code,
+        gsm: row.item.gsm,
+        ream: row.item.ream_per_box,
+        bottom: row.bottom,
+        top: row.top,
+      }));
+    return { blob: buildLabelPdf(labels), filename: `label-carton-box_${fileSuffix()}.pdf`, count: labels.length };
+  }
+
+  function handleDownload() {
     try {
-      const labels = chosenLocations
-        .flatMap((location) => rowsByLocation.get(Number(location.id)) || [])
-        .map((row) => ({
-          line: row.line,
-          brand: row.item.brand,
-          size: row.item.size || row.item.size_code,
-          gsm: row.item.gsm,
-          ream: row.item.ream_per_box,
-          bottom: row.bottom,
-          top: row.top,
-        }));
-      downloadBlob(buildLabelPdf(labels), `label-carton-box_${fileSuffix()}.pdf`);
+      const { blob, filename, count } = createPdf();
+      downloadBlob(blob, filename);
       setNotice({
         type: "success",
         title: "Export berhasil",
-        message: `${fmt(labels.length)} label A4 dari ${fmt(summary.lines)} line sudah diunduh. Cek folder Download.`,
+        message: `${fmt(count)} label A4 dari ${fmt(summary.lines)} line sudah diunduh. Cek folder Download.`,
       });
     } catch (exportError) {
       setNotice({ type: "error", title: "Export gagal", message: exportError.message || "Terjadi kesalahan saat membuat file PDF." });
+    }
+  }
+
+  async function handleShare() {
+    setSharing(true);
+    try {
+      const { blob, filename } = createPdf();
+      // Tanpa title/text: sebagian aplikasi mengirim teksnya saja dan membuang filenya.
+      await navigator.share({ files: [new File([blob], filename, { type: "application/pdf" })] });
+    } catch (shareError) {
+      // AbortError = pengguna menutup menu berbagi, bukan kegagalan.
+      if (shareError.name !== "AbortError") {
+        setNotice({ type: "error", title: "Gagal membagikan", message: "PDF tidak bisa dibagikan dari browser ini. Download dulu, lalu kirim filenya dari WhatsApp atau email." });
+      }
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -70,14 +102,29 @@ export default function ExportLabel() {
         )}
         <p className="mt-3 text-xs text-gray-500">Isi label: Brand, Size - GSM - Ream/Box, Bottom, Top, dan kode line kecil di pojok. Kertas A4 posisi tidur (landscape).</p>
 
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={loading || !summary.rows}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#80D927] to-[#72C51F] px-4 py-3.5 text-base font-bold text-[#17220C] shadow-sm disabled:opacity-50"
-        >
-          <FileText size={20} /> Export ke PDF
-        </button>
+        <div className={`mt-4 grid gap-2 ${canShareFiles ? "sm:grid-cols-2" : ""}`}>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={loading || !summary.rows}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#80D927] to-[#72C51F] px-4 py-3.5 text-base font-bold text-[#17220C] shadow-sm disabled:opacity-50"
+          >
+            <Download size={20} /> Download PDF
+          </button>
+          {canShareFiles && (
+            <button
+              type="button"
+              onClick={handleShare}
+              disabled={loading || sharing || !summary.rows}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#426f21] bg-white px-4 py-3.5 text-base font-bold text-[#426f21] disabled:opacity-50"
+            >
+              <Share2 size={20} /> Bagikan (WhatsApp, Email)
+            </button>
+          )}
+        </div>
+        {!canShareFiles && (
+          <p className="mt-2 text-xs text-gray-500">Browser ini belum bisa membagikan file langsung. Download dulu, lalu lampirkan di WhatsApp atau email.</p>
+        )}
       </section>
 
       {notice && <NoticeDialog {...notice} onClose={() => setNotice(null)} />}
