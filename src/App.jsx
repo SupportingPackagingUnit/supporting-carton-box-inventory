@@ -19,6 +19,7 @@ import ScanItem from "./pages/ScanItem";
 import PublicItemInfo from "./pages/PublicItemInfo";
 import Home from "./pages/Home";
 import ExportStock from "./pages/ExportStock";
+import ExportLabel from "./pages/ExportLabel";
 import ActivityLog from "./pages/ActivityLog";
 import BackExitGuard from "./components/BackExitGuard";
 import UpdateNotice from "./components/UpdateNotice";
@@ -155,6 +156,15 @@ function AppRoutes() {
           element={
             <ProtectedRoute superAdminOnly>
               <ExportStock />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="export-label"
+          element={
+            <ProtectedRoute superAdminOnly>
+              <ExportLabel />
             </ProtectedRoute>
           }
         />
