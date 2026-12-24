@@ -2,28 +2,28 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import QrScanner from "./QrScanner";
-import { parseItemIdFromQr } from "../lib/qr";
+import { parseLabelQr } from "../lib/qr";
 
-/** Dialog kamera untuk mengisi item di form dengan scan stiker QR. */
+/** Dialog kamera untuk mengisi form dengan scan QR. onDetected(itemId, label); label.code kosong = stiker lama. */
 export default function ScanItemDialog({ onDetected, onClose }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const handleResult = useCallback((text) => {
-    const id = parseItemIdFromQr(text);
-    if (!id) {
-      setError("QR ini bukan stiker item CCBOX. Coba lagi.");
+    const label = parseLabelQr(text);
+    if (!label) {
+      setError("QR ini bukan label CCBOX. Coba lagi.");
       setAttempt((value) => value + 1);
       return;
     }
     if (navigator.vibrate) navigator.vibrate(60);
-    onDetected(id);
+    onDetected(label.itemId, label);
   }, [onDetected]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Scan stiker item">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Scan label QR">
       <div className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-4 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-gray-800">Scan stiker item</h2>
+          <h2 className="text-base font-bold text-gray-800">Scan label QR</h2>
           <button type="button" onClick={onClose} className="ui-btn rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label="Tutup scan"><X size={20} /></button>
         </div>
         <QrScanner key={attempt} onResult={handleResult} />

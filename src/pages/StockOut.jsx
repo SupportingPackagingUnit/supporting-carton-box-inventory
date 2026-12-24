@@ -6,16 +6,22 @@ import {
 import { useSearchParams } from "react-router-dom";
 import LocationPicker from "../components/LocationPicker";
 import ScanItemDialog from "../components/ScanItemDialog";
+import LabelWarningDialog from "../components/LabelWarningDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
+import { labelFromParams } from "../lib/qr";
+import { useLabelScan } from "../lib/useLabelScan";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
 import NumericInput from "../components/NumericInput";
 import { localDateString, shiftFromDate } from "../lib/shift";
 
 const DESTINATIONS = ["Cut Size 1", "Cut Size 2", "Cut Size 3", "Cut Size 4", "Cut Size 5", "Finishing GSP"];
-const emptyLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", location_id: "", destination: "Cut Size 1", bottom_qty: "0", top_qty: "0", notes: "", itemSearch: "" });
+// Baris hasil scan label A4 membawa kode label dan posisi raknya.
+const noLabel = { label_code: "", position_id: "", label_reuse_ok: false };
+const NEW_LINE = "new";
+const emptyLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", location_id: "", destination: "Cut Size 1", bottom_qty: "0", top_qty: "0", notes: "", itemSearch: "", ...noLabel });
 const localDate = () => {
   return localDateString();
 };
@@ -50,6 +56,8 @@ export default function StockOut() {
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
   const [scanLineKey, setScanLineKey] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const showError = useCallback((message) => setNotice({ type: "error", message }), []);
+  const { checkLabel, checking, warning, showWarning, closeWarning } = useLabelScan({ usageType: "stock_out", onError: showError });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -109,22 +117,71 @@ export default function StockOut() {
     if (!prefillItemId || !items.length) return;
     if (itemMap.has(String(prefillItemId))) {
       setEditing(null);
-      setLines([{ ...emptyLine(), item_id: String(prefillItemId) }]);
+      const line = { ...emptyLine(), item_id: String(prefillItemId) };
+      setLines([line]);
       setShowForm(true);
+      const label = labelFromParams(searchParams);
+      if (label?.code) applyLabel(line.key, label, [line], null);
     } else {
       setNotice({ type: "error", message: `Item #${prefillItemId} tidak ditemukan atau tidak aktif.` });
     }
     setSearchParams({}, { replace: true });
+    // applyLabel hanya membaca saldo yang dimuat bersamaan dengan items.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillItemId, items, itemMap, setSearchParams]);
 
-  function handleScannedItem(id) {
+  // Isi satu baris dari label A4: item, line, Bottom, dan Top sekaligus.
+  function applyLabel(key, label, currentLines, editingId) {
+    const others = currentLines.filter((line) => line.key !== key);
+    if (others.some((line) => line.label_code === label.code)) {
+      showWarning({ title: "Label sudah ada di form ini", message: "Label yang sama sudah di-scan di baris lain. Scan label pallet yang berbeda." });
+      return;
+    }
+    // Saat koreksi, stok transaksi lama akan dikembalikan dulu sebelum dipotong lagi.
+    const returned = editingId ? detailMap.get(String(editingId)) || [] : [];
+    const sumAt = (rows, locationId, field) => rows
+      .filter((row) => String(row.item_id) === String(label.itemId) && String(row.location_id) === String(locationId))
+      .reduce((sum, row) => sum + (Number(row[field]) || 0), 0);
+    const stockByLocation = sortLocations(locations.filter((loc) => loc.is_active && loc.location_type !== "machine")).map((loc) => {
+      const stock = balanceMap.get(`${label.itemId}:${loc.id}`) || { bottom: 0, top: 0 };
+      return {
+        locationId: loc.id,
+        code: loc.code,
+        bottom: Math.max(0, stock.bottom + sumAt(returned, loc.id, "bottom_qty") - sumAt(others, loc.id, "bottom_qty")),
+        top: Math.max(0, stock.top + sumAt(returned, loc.id, "top_qty") - sumAt(others, loc.id, "top_qty")),
+      };
+    });
+    checkLabel({
+      label,
+      stockByLocation,
+      ignoreStockOutId: editingId,
+      apply: (plan) => {
+        const patch = {
+          item_id: label.itemId, itemSearch: "", location_id: plan.locationId,
+          bottom_qty: String(plan.bottom), top_qty: String(plan.top),
+          label_code: label.code, position_id: label.positionId, label_reuse_ok: plan.status === "confirm",
+        };
+        setLines((current) => current.some((line) => line.key === key)
+          ? current.map((line) => line.key === key ? { ...line, ...patch } : line)
+          : [...current, { ...emptyLine(), destination: current.at(-1)?.destination || DESTINATIONS[0], ...patch }]);
+      },
+    });
+  }
+
+  function handleScannedItem(id, label) {
     const key = scanLineKey;
     setScanLineKey(null);
     if (!itemMap.has(String(id))) {
       setNotice({ type: "error", message: `Item #${id} tidak ditemukan atau tidak aktif.` });
       return;
     }
-    patchLine(key, { item_id: String(id), itemSearch: "", location_id: "" });
+    if (label?.code) {
+      applyLabel(key, label, lines, editing?.id);
+      return;
+    }
+    const patch = { ...noLabel, item_id: String(id), itemSearch: "", location_id: "" };
+    if (key === NEW_LINE) setLines((current) => [...current, { ...emptyLine(), ...patch }]);
+    else patchLine(key, patch);
   }
 
   function patchLine(key, patch) {
@@ -162,8 +219,10 @@ export default function StockOut() {
     };
   }
   function selectItem(line, item) {
-    patchLine(line.key, { item_id: String(item.id), itemSearch: "", location_id: "" });
+    patchLine(line.key, { ...noLabel, item_id: String(item.id), itemSearch: "", location_id: "" });
   }
+  // Scan pallet berikutnya: isi baris kosong pertama, atau tambah baris baru.
+  function scanNextLabel() { setScanLineKey(lines.find((line) => !line.item_id && !line.itemSearch)?.key || NEW_LINE); }
   function addLine() { setLines((current) => [...current, emptyLine()]); }
   function removeLine(key) { setLines((current) => current.length === 1 ? [emptyLine()] : current.filter((x) => x.key !== key)); }
 
@@ -204,15 +263,17 @@ export default function StockOut() {
       const payload = lines.map((line) => ({
         location_id: Number(line.location_id), item_id: Number(line.item_id), destination: line.destination,
         bottom_qty: Number(line.bottom_qty), top_qty: Number(line.top_qty), notes: line.notes.trim() || null,
+        ...(line.label_code ? { label_code: line.label_code, position_id: line.position_id || null, label_reuse_ok: line.label_reuse_ok } : {}),
       }));
+      const labeled = lines.some((line) => line.label_code) || Boolean(editing?.hasLabels);
       const args = {
         p_transaction_date: transactionDate, p_shift: shift,
         p_reference: reference.trim() || null, p_notes: headerNotes.trim() || null,
         p_details: payload,
       };
       const result = editing
-        ? await supabase.rpc("update_stock_out_multi", { p_transaction_id: editing.id, ...args, p_reason: reason.trim() })
-        : await supabase.rpc("create_stock_out_multi", args);
+        ? await supabase.rpc(labeled ? "update_stock_out_labeled" : "update_stock_out_multi", { p_transaction_id: editing.id, ...args, p_reason: reason.trim() })
+        : await supabase.rpc(labeled ? "create_stock_out_labeled" : "create_stock_out_multi", args);
       if (result.error) throw result.error;
       setNotice({ type: "success", message: editing ? "Transaksi Stock Out berhasil dikoreksi." : "Stock Out berhasil disimpan." });
       resetForm(true); await loadData();
@@ -220,12 +281,16 @@ export default function StockOut() {
     finally { setSaving(false); }
   }
 
-  function startEdit(tx) {
+  async function startEdit(tx) {
     if (tx.status !== "posted") return;
+    const usageResult = await supabase.from("stock_label_usages").select("line_no, label_code, position_id").eq("stock_out_id", tx.id).is("released_at", null);
+    // PGRST205 = tabel label belum dipasang, berarti transaksi ini pasti tanpa label.
+    if (usageResult.error && usageResult.error.code !== "PGRST205") { showError(`Gagal memuat label transaksi: ${errMsg(usageResult.error)}`); return; }
+    const labelByLine = new Map((usageResult.data || []).map((usage) => [usage.line_no, { label_code: usage.label_code, position_id: usage.position_id ? String(usage.position_id) : "", label_reuse_ok: true }]));
     const rows = detailMap.get(String(tx.id)) || [];
-    let editRows = rows.map((d) => ({ ...emptyLine(), item_id: String(d.item_id), location_id: String(d.location_id), destination: d.destination, bottom_qty: String(d.bottom_qty), top_qty: String(d.top_qty), notes: d.notes || "" }));
+    let editRows = rows.map((d) => ({ ...emptyLine(), item_id: String(d.item_id), location_id: String(d.location_id), destination: d.destination, bottom_qty: String(d.bottom_qty), top_qty: String(d.top_qty), notes: d.notes || "", ...labelByLine.get(d.line_no) }));
     if (!editRows.length && tx.item_id) editRows = [{ ...emptyLine(), item_id: String(tx.item_id), location_id: String(tx.location_id || ""), destination: tx.destination || DESTINATIONS[0], bottom_qty: String(tx.bottom_qty || 0), top_qty: String(tx.top_qty || 0), notes: "" }];
-    setEditing(tx); setTransactionDate(tx.transaction_date || localDate()); setShift(tx.shift || "");
+    setEditing({ ...tx, hasLabels: labelByLine.size > 0 }); setTransactionDate(tx.transaction_date || localDate()); setShift(tx.shift || "");
     setReference(tx.reference || ""); setHeaderNotes(tx.notes || ""); setLines(editRows.length ? editRows : [emptyLine()]); setReason("");
     setNotice({ type: "", message: "" }); setShowForm(true);
   }
@@ -302,8 +367,9 @@ export default function StockOut() {
               return <div key={line.key} className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
                 <div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-green-100 text-xs font-bold text-green-800">{index + 1}</span><h3 className="text-sm font-semibold text-gray-800">Detail Pengeluaran</h3></div><button type="button" onClick={() => removeLine(line.key)} disabled={saving} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={14} /> Hapus</button></div>
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                  <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-gray-600">Cari Brand / Size / GSM / No. Material *</label><div className="flex gap-2"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(e) => patchLine(line.key, { itemSearch: e.target.value, item_id: "", location_id: "" })} placeholder={selected ? `${selected.brand} – ${selected.size}` : "Ketik nama brand atau kode material..."} disabled={saving} className={`w-full rounded-lg border border-gray-300 bg-white py-3 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] ${selected && !line.itemSearch ? "brand-item-selected-field" : ""}`} /></div><button type="button" onClick={() => setScanLineKey(line.key)} disabled={saving} className="ui-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A017] px-3.5 text-sm font-bold text-[#2B2005] disabled:opacity-50" aria-label="Scan stiker untuk isi item"><QrCode size={18} /> Scan</button></div>
+                  <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-gray-600">Cari Brand / Size / GSM / No. Material *</label><div className="flex gap-2"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(e) => patchLine(line.key, { ...noLabel, itemSearch: e.target.value, item_id: "", location_id: "" })} placeholder={selected ? `${selected.brand} – ${selected.size}` : "Ketik nama brand atau kode material..."} disabled={saving} className={`w-full rounded-lg border border-gray-300 bg-white py-3 pl-9 pr-3 text-sm outline-none focus:border-[#80D927] ${selected && !line.itemSearch ? "brand-item-selected-field" : ""}`} /></div><button type="button" onClick={() => setScanLineKey(line.key)} disabled={saving} className="ui-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#D4A017] px-3.5 text-sm font-bold text-[#2B2005] disabled:opacity-50" aria-label="Scan label untuk isi baris"><QrCode size={18} /> Scan</button></div>
                     {line.itemSearch.trim() && <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((item) => <button type="button" key={item.id} onClick={() => selectItem(line, item)} className="brand-item-option flex w-full flex-col border-b border-gray-100 px-3 py-2.5 text-left last:border-0 hover:bg-green-50"><span className="text-sm font-semibold text-gray-800">{item.brand} – {item.size}{item.size_code ? ` (${item.size_code})` : ""}</span><span className="text-xs text-gray-500">GSM {item.gsm ?? "-"} · {item.ream_per_box ?? "-"} Ream/Box · Material {item.no_material || "-"} · SC {item.no_sc || "-"}</span></button>) : <p className="p-3 text-sm text-gray-500">Item tidak ditemukan.</p>}</div>}
+                    {line.label_code && <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#D4A017]/15 px-2.5 py-1.5 text-xs font-semibold text-[#5E4708]"><QrCode size={14} /> Dari label {line.label_code}</p>}
                     {selected && <div className="brand-item-summary mt-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2"><p className="text-sm font-semibold text-green-900">{selected.brand} – {selected.size}{selected.size_code ? ` (${selected.size_code})` : ""}</p><p className="mt-0.5 text-xs text-green-800">GSM {selected.gsm ?? "-"} · {selected.ream_per_box ?? "-"} Ream/Box · Material {selected.no_material || "-"} · SC {selected.no_sc || "-"}</p></div>}
                   </div>
                   <div className="block text-xs font-semibold text-gray-600">Lokasi Sumber *<LocationPicker className="mt-1.5 py-3" title="Pilih lokasi sumber" placeholder={line.item_id ? "Pilih lokasi yang memiliki stok" : "Pilih item terlebih dahulu"} disabled={!line.item_id || saving} value={line.location_id} onChange={(value) => patchLine(line.key, { location_id: value })} options={choices.map((loc) => { const b = balanceMap.get(`${line.item_id}:${loc.id}`) || { bottom: 0, top: 0 }; const hasStock = b.bottom > 0 || b.top > 0; return { value: String(loc.id), code: loc.code, description: loc.description, meta: `Bottom ${fmt(b.bottom)} · Top ${fmt(b.top)}${!hasStock ? " · Stok kosong" : ""}`, disabled: !hasStock }; })} /><span className="mt-1 block text-[11px] font-normal text-gray-500">Hanya lokasi yang punya stok item ini (PENERIMAAN = Area Sirkulasi).</span></div>
@@ -318,11 +384,15 @@ export default function StockOut() {
               </div>;
             })}
           </div>
+          <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={scanNextLabel} disabled={saving || checking || loading} className="ui-btn inline-flex items-center gap-2 rounded-lg bg-[#D4A017] px-4 py-2.5 text-sm font-bold text-[#2B2005] disabled:opacity-50"><QrCode size={17} /> {checking ? "Memeriksa label..." : "Scan label"}</button>
           <button type="button" onClick={addLine} disabled={saving} className="inline-flex items-center gap-2 rounded-lg border border-dashed border-green-400 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-50"><Plus size={17} /> Tambah Detail</button>
+          </div>
           {editing && <label className="block text-sm font-medium text-gray-700">Alasan Koreksi *<textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Jelaskan alasan perubahan transaksi..." className="mt-1.5 w-full rounded-lg border border-amber-300 px-3 py-2.5 text-sm outline-none focus:border-amber-500" /></label>}
           <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-gray-200 bg-white px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_rgba(0,0,0,0.06)] sm:flex-row sm:justify-end">{editing && <button type="button" onClick={() => resetForm(true)} className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50">Batal</button>}<button type="submit" disabled={saving || loading} className="ui-btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#A9472A] px-6 py-3.5 text-base font-bold text-white hover:bg-[#8B3A1E] disabled:cursor-not-allowed disabled:opacity-50"><Save size={18} />{saving ? "Menyimpan..." : editing ? "Simpan Koreksi" : "Simpan Stock Out"}</button></div>
         </form>
       </section></div>, document.body)}
+      {warning && <LabelWarningDialog {...warning} onClose={closeWarning} />}
       {scanLineKey && <ScanItemDialog onDetected={handleScannedItem} onClose={() => setScanLineKey(null)} />}
 
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">

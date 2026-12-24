@@ -8,15 +8,19 @@ import {
   Clock3,
   Package,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Send,
   X,
 } from "lucide-react";
+import LabelWarningDialog from "../components/LabelWarningDialog";
+import ScanItemDialog from "../components/ScanItemDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { sortLocations } from "../lib/locations";
+import { useLabelScan } from "../lib/useLabelScan";
 import NumericInput from "../components/NumericInput";
 import { machineShiftFromDate, previousLocalDate, productionDateFromDate } from "../lib/shift";
 
@@ -25,7 +29,8 @@ const formatNumber = (value) => numberFormat.format(Number(value) || 0);
 const formatDate = (value) => value
   ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
   : "-";
-const createLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", itemSearch: "", bottom_qty: "0", top_qty: "0", notes: "" });
+const noLabel = { label_code: "", position_id: "", label_reuse_ok: false };
+const createLine = () => ({ key: `${Date.now()}-${Math.random()}`, item_id: "", itemSearch: "", bottom_qty: "0", top_qty: "0", notes: "", ...noLabel });
 const createCountLine = (item, balance = {}) => ({
   item_id: String(item.id),
   bottom_qty: "",
@@ -54,6 +59,9 @@ export default function StockMovements() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", message: "" });
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
+  const showError = useCallback((message) => setNotice({ type: "error", message }), []);
+  const { checkLabel, checking, warning, showWarning, closeWarning } = useLabelScan({ usageType: "machine_issue", onError: showError });
+  const [scanOpen, setScanOpen] = useState(false);
   const [mode, setMode] = useState("machine_issue");
   const [sourceLocationId, setSourceLocationId] = useState("");
   const [destinationLocationId, setDestinationLocationId] = useState("");
@@ -154,6 +162,62 @@ export default function StockMovements() {
     setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
   }
 
+  // Scan label pallet: isi item, Bottom, Top, dan lokasi asal form.
+  function handleScanned(itemId, label) {
+    setScanOpen(false);
+    const item = itemMap.get(String(itemId));
+    if (!item?.is_active) {
+      showError(`Item #${itemId} tidak ditemukan atau tidak aktif.`);
+      return;
+    }
+    const filled = lines.filter((line) => line.item_id);
+    const fillLine = (patch) => setLines((current) => {
+      const empty = current.find((line) => !line.item_id && !line.itemSearch);
+      return empty
+        ? current.map((line) => line.key === empty.key ? { ...line, ...patch } : line)
+        : [...current, { ...createLine(), ...patch }];
+    });
+    if (!label.code) {
+      fillLine({ item_id: String(itemId), itemSearch: "" });
+      return;
+    }
+    if (filled.some((line) => line.label_code === label.code)) {
+      showWarning({ title: "Label sudah ada di form ini", message: "Label yang sama sudah di-scan di baris lain. Scan label pallet yang berbeda." });
+      return;
+    }
+    const taken = (locationId, field) => String(locationId) !== String(sourceLocationId) ? 0 : filled
+      .filter((line) => line.item_id === String(itemId))
+      .reduce((sum, line) => sum + (Number(line[field]) || 0), 0);
+    checkLabel({
+      label,
+      stockByLocation: storageLocations.map((location) => {
+        const stock = balanceMap.get(`${itemId}:${location.id}`) || { bottom: 0, top: 0 };
+        return {
+          locationId: location.id,
+          code: location.code,
+          bottom: Math.max(0, stock.bottom - taken(location.id, "bottom_qty")),
+          top: Math.max(0, stock.top - taken(location.id, "top_qty")),
+        };
+      }),
+      apply: (plan) => {
+        // Satu pengiriman hanya punya satu lokasi asal.
+        if (filled.length && plan.locationId && plan.locationId !== String(sourceLocationId)) {
+          showWarning({
+            title: "Lokasi asal berbeda",
+            message: `Barang ini ada di ${locationMap.get(plan.locationId)?.code}, sedangkan form ini mengirim dari ${locationMap.get(String(sourceLocationId))?.code || "lokasi lain"}.\n\nSimpan dulu pengiriman ini, lalu scan label ini di pengiriman baru.`,
+          });
+          return;
+        }
+        if (!filled.length) setSourceLocationId(plan.locationId);
+        fillLine({
+          item_id: String(itemId), itemSearch: "",
+          bottom_qty: String(plan.bottom), top_qty: String(plan.top),
+          label_code: label.code, position_id: label.positionId, label_reuse_ok: plan.status === "confirm",
+        });
+      },
+    });
+  }
+
   function resetMovementForm() {
     setLines([createLine()]);
     setNotes("");
@@ -209,7 +273,9 @@ export default function StockMovements() {
       sum.bottom += bottom;
       sum.top += top;
       totals.set(key, sum);
-      payload.push({ item_id: Number(line.item_id), bottom_qty: bottom, top_qty: top, notes: line.notes.trim() || null });
+      payload.push({ item_id: Number(line.item_id), bottom_qty: bottom, top_qty: top, notes: line.notes.trim() || null,
+        ...(mode === "machine_issue" && line.label_code ? { label_code: line.label_code, position_id: line.position_id || null, label_reuse_ok: line.label_reuse_ok } : {}),
+      });
     }
     for (const [key, requested] of totals) {
       const available = balanceMap.get(key) || { bottom: 0, top: 0 };
@@ -222,14 +288,16 @@ export default function StockMovements() {
 
     setSaving(true);
     try {
-      const { error } = await supabase.rpc("create_inventory_movement", {
-        p_movement_type: mode,
+      const args = {
         p_source_location_id: Number(sourceLocationId),
         p_destination_location_id: Number(destinationLocationId),
         p_shift: mode === "machine_issue" ? shift : null,
         p_notes: notes.trim() || null,
         p_details: payload,
-      });
+      };
+      const { error } = payload.some((detail) => detail.label_code)
+        ? await supabase.rpc("create_machine_issue_labeled", args)
+        : await supabase.rpc("create_inventory_movement", { p_movement_type: mode, ...args });
       if (error) throw error;
       setNotice({ type: "success", message: mode === "machine_issue" ? "Barang berhasil dikirim dan dicatat sebagai saldo mesin." : "Perpindahan lokasi berhasil disimpan." });
       resetMovementForm();
@@ -353,6 +421,8 @@ export default function StockMovements() {
         <button type="button" onClick={loadData} disabled={loading} aria-label="Refresh pergerakan stok" title="Refresh" className="rounded-lg border border-gray-300 bg-white p-2.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
       </header>
 
+      {warning && <LabelWarningDialog {...warning} onClose={closeWarning} />}
+      {scanOpen && <ScanItemDialog onDetected={handleScanned} onClose={() => setScanOpen(false)} />}
       <NoticeDialog type={notice.type} message={notice.message} onClose={closeNotice} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -473,6 +543,8 @@ export default function StockMovements() {
             </label>
           </div>
 
+          {mode === "machine_issue" && <button type="button" onClick={() => setScanOpen(true)} disabled={saving || checking || loading} className="ui-btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4A017] px-4 py-3 text-base font-bold text-[#2B2005] disabled:opacity-50"><QrCode size={19} /> {checking ? "Memeriksa label..." : "Scan label"}</button>}
+
           <div className="space-y-3">
             {lines.map((line, index) => {
               const term = line.itemSearch.trim();
@@ -482,8 +554,9 @@ export default function StockMovements() {
               return <div key={line.key} className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-gray-50/60 p-3 sm:grid-cols-6">
                 <div className="relative sm:col-span-3">
                   <label className="text-xs font-semibold text-gray-600">Item {index + 1} *</label>
-                  <div className="relative mt-1.5"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(event) => updateLine(line.key, { itemSearch: event.target.value, item_id: "" })} placeholder={item ? `${item.brand} – ${item.size}` : "Cari brand / size / material"} className={`w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm ${item && !term ? "brand-item-selected-field" : ""}`} /></div>
-                  {term && <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((option) => <button type="button" key={option.id} onClick={() => updateLine(line.key, { item_id: String(option.id), itemSearch: "" })} className="brand-item-option block w-full border-b border-gray-100 px-3 py-2 text-left last:border-0 hover:bg-green-50"><span className="block text-xs font-semibold text-gray-800">{option.brand} – {option.size}</span><span className="text-[10px] text-gray-500">GSM {option.gsm || "-"} · Material {option.no_material || "-"}</span></button>) : <p className="p-3 text-xs text-gray-500">Item tidak ditemukan.</p>}</div>}
+                  <div className="relative mt-1.5"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={line.itemSearch} onChange={(event) => updateLine(line.key, { ...noLabel, itemSearch: event.target.value, item_id: "" })} placeholder={item ? `${item.brand} – ${item.size}` : "Cari brand / size / material"} className={`w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm ${item && !term ? "brand-item-selected-field" : ""}`} /></div>
+                  {term && <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">{suggestions.length ? suggestions.map((option) => <button type="button" key={option.id} onClick={() => updateLine(line.key, { ...noLabel, item_id: String(option.id), itemSearch: "" })} className="brand-item-option block w-full border-b border-gray-100 px-3 py-2 text-left last:border-0 hover:bg-green-50"><span className="block text-xs font-semibold text-gray-800">{option.brand} – {option.size}</span><span className="text-[10px] text-gray-500">GSM {option.gsm || "-"} · Material {option.no_material || "-"}</span></button>) : <p className="p-3 text-xs text-gray-500">Item tidak ditemukan.</p>}</div>}
+                  {line.label_code && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-[#D4A017]/15 px-2 py-1 text-[11px] font-semibold text-[#5E4708]"><QrCode size={13} /> Dari label {line.label_code}</p>}
                   {item && <p className="mt-1 text-[10px] text-gray-500">Tersedia di asal: Bottom {formatNumber(available.bottom)} · Top {formatNumber(available.top)}</p>}
                 </div>
                 <label className="text-xs font-semibold text-gray-600 sm:col-span-1">Bottom *<NumericInput min="0" step="1" value={line.bottom_qty} onChange={(event) => updateLine(line.key, { bottom_qty: event.target.value })} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal" /></label>

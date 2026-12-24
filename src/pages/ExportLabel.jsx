@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Download, FileText, RefreshCw, Share2 } from "lucide-react";
 import { buildLabelPdf } from "../lib/labelPdf";
+import { labelStamp } from "../lib/qr";
+import { canShareFiles, sharePdf } from "../lib/sharePdf";
 import { downloadBlob } from "../lib/xlsx";
 import { useStockExport } from "../lib/useStockExport";
 import ExportAreaPicker from "../components/ExportAreaPicker";
@@ -8,15 +10,6 @@ import NoticeDialog from "../components/NoticeDialog";
 
 const fmt = (value) => Number(value || 0).toLocaleString("id-ID");
 const MANY_PAGES = 100;
-
-// Menu berbagi bawaan HP (WhatsApp, Gmail, dll). Tidak semua browser mendukung kirim file.
-const canShareFiles = (() => {
-  try {
-    return Boolean(navigator.canShare?.({ files: [new File([""], "label.pdf", { type: "application/pdf" })] }));
-  } catch {
-    return false;
-  }
-})();
 
 export default function ExportLabel() {
   const stock = useStockExport();
@@ -26,9 +19,14 @@ export default function ExportLabel() {
   const [sharing, setSharing] = useState(false);
 
   function createPdf() {
+    const stamp = labelStamp();
     const labels = chosenLocations
-      .flatMap((location) => rowsByLocation.get(Number(location.id)) || [])
-      .map((row) => ({
+      .flatMap((location) => (rowsByLocation.get(Number(location.id)) || []).map((row) => ({
+        itemId: row.item.id,
+        locationId: location.id,
+        positionId: row.positionId,
+        code: `${row.labelCode}-${stamp}`,
+        note: row.rak ? `Rak ${row.rak} - Tumpukan ${row.no}` : "",
         line: row.line,
         brand: row.item.brand,
         size: row.item.size || row.item.size_code,
@@ -36,7 +34,7 @@ export default function ExportLabel() {
         ream: row.item.ream_per_box,
         bottom: row.bottom,
         top: row.top,
-      }));
+      })));
     return { blob: buildLabelPdf(labels), filename: `label-carton-box_${fileSuffix()}.pdf`, count: labels.length };
   }
 
@@ -58,13 +56,9 @@ export default function ExportLabel() {
     setSharing(true);
     try {
       const { blob, filename } = createPdf();
-      // Tanpa title/text: sebagian aplikasi mengirim teksnya saja dan membuang filenya.
-      await navigator.share({ files: [new File([blob], filename, { type: "application/pdf" })] });
+      await sharePdf(blob, filename);
     } catch (shareError) {
-      // AbortError = pengguna menutup menu berbagi, bukan kegagalan.
-      if (shareError.name !== "AbortError") {
-        setNotice({ type: "error", title: "Gagal membagikan", message: "PDF tidak bisa dibagikan dari browser ini. Download dulu, lalu kirim filenya dari WhatsApp atau email." });
-      }
+      setNotice({ type: "error", title: "Gagal membagikan", message: shareError.message });
     } finally {
       setSharing(false);
     }
@@ -100,7 +94,7 @@ export default function ExportLabel() {
             File akan berisi {fmt(summary.rows)} halaman. Pastikan jumlah kertas cukup sebelum mencetak semuanya.
           </p>
         )}
-        <p className="mt-3 text-xs text-gray-500">Isi label: Brand, Size - GSM - Ream/Box, Bottom, Top, dan kode line kecil di pojok. Kertas A4 posisi tidur (landscape).</p>
+        <p className="mt-3 text-xs text-gray-500">Isi label: Brand, Size - GSM - Ream/Box, Bottom, Top, kode line kecil di pojok, dan QR untuk di-scan di Stock Out atau Kirim ke Mesin. Kertas A4 posisi tidur (landscape).</p>
 
         <div className={`mt-4 grid gap-2 ${canShareFiles ? "sm:grid-cols-2" : ""}`}>
           <button

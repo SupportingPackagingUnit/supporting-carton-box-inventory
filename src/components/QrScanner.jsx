@@ -59,7 +59,7 @@ export default function QrScanner({ onResult }) {
         <div className="pointer-events-none absolute inset-[18%] rounded-xl border-4 border-white/80" />
       </div>
       {status === "starting" && <p className="text-center text-sm text-gray-500">Membuka kamera...</p>}
-      {status === "scanning" && <p className="text-center text-sm text-gray-500">Arahkan kamera ke QR stiker.</p>}
+      {status === "scanning" && <p className="text-center text-sm text-gray-500">Arahkan kamera ke QR label.</p>}
       {status === "unsupported" && <p className="text-center text-sm text-amber-700">Browser ini tidak mendukung scan QR. Gunakan Chrome Android, atau cari item secara manual.</p>}
       {status === "denied" && <p className="text-center text-sm text-red-700">Izin kamera ditolak. Izinkan kamera untuk situs ini di pengaturan Chrome.</p>}
       {status === "error" && <p className="text-center text-sm text-red-700">Kamera tidak bisa dibuka.</p>}

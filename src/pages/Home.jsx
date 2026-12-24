@@ -9,9 +9,9 @@ const fmt = (value) => Number(value || 0).toLocaleString("id-ID");
 const timeOf = (value) => new Date(value).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 
 const TILES = [
-  { label: "Stok In", hint: "Barang datang + stiker", path: "/stock-in", Icon: PackagePlus, className: "bg-gradient-to-br from-[#7C9A3D] to-[#556B2F] text-white" },
+  { label: "Stok In", hint: "Barang datang + label", path: "/stock-in", Icon: PackagePlus, className: "bg-gradient-to-br from-[#7C9A3D] to-[#556B2F] text-white" },
   { label: "Stok Out", hint: "Keluar ke tujuan", path: "/stock-out", Icon: PackageMinus, className: "bg-gradient-to-br from-[#C2552D] to-[#8B3A1E] text-white" },
-  { label: "Pindah Lokasi", hint: "Scan stiker → pindah", path: "/scan?action=move", Icon: ArrowLeftRight, className: "bg-gradient-to-br from-[#B08A5A] to-[#7A5A35] text-white" },
+  { label: "Pindah Lokasi", hint: "Scan label → pindah", path: "/scan?action=move", Icon: ArrowLeftRight, className: "bg-gradient-to-br from-[#B08A5A] to-[#7A5A35] text-white" },
   { label: "Stock Take", hint: "Hitung fisik", path: "/stock-take", Icon: ClipboardList, className: "bg-gradient-to-br from-[#2F6F7E] to-[#1D4A55] text-white" },
 ];
 

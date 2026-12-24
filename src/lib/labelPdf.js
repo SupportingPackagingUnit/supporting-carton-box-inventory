@@ -1,4 +1,7 @@
-// Pembuat PDF label A4 landscape: 1 baris stok = 1 halaman.
+import qrcode from "qrcode-generator";
+import { labelQrText } from "./qr";
+
+// Label A4 landscape: 1 label = 1 halaman, sebagai PDF atau SVG (pratinjau & cetak).
 // Memakai font bawaan PDF (Helvetica-Bold), jadi tanpa file font dan tanpa library.
 
 const PAGE_W = 841.89;
@@ -12,6 +15,9 @@ const LINE_CODE_SIZE = 24;
 const BRAND_H = 235;
 const SPEC_H = 80;
 const QTY_H = 56;
+const QR_SIZE = 127.56; // 45 mm
+const QR_GAP = 24;
+const META_SIZE = 13;
 
 // Lebar huruf Helvetica-Bold (per 1000) untuk kode 32-126 dan 160-255.
 const WIDTHS_ASCII = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584];
@@ -71,41 +77,126 @@ function reamText(value) {
   return /^\d+([.,]\d+)?$/.test(text) ? `${text}R` : text;
 }
 
-const drawText = (text, size, x, y) => (
-  `BT /F1 ${size.toFixed(2)} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${text.replace(/([\\()])/g, "\\$1")}) Tj ET`
-);
-
-// label: { line, brand, size, gsm, ream, bottom, top }
-function pageContent(label) {
+// label: { line, brand, size, gsm, ream, bottom, top, note?, code, itemId, locationId, positionId }
+// Label dengan kode mendapat QR di pojok kanan bawah, jumlahnya ditulis di kiri QR.
+// Koordinat mengikuti PDF: titik nol di kiri bawah.
+function layoutLabel(label) {
+  const texts = [];
+  const addText = (text, size, x, y) => texts.push({ text, size, x, y });
   const lineCode = toLatin(label.line);
   const lineY = PAGE_H - MARGIN - LINE_CODE_SIZE * CAP;
-  const commands = [
-    drawText(lineCode, LINE_CODE_SIZE, PAGE_W - MARGIN - textWidth(lineCode) * LINE_CODE_SIZE, lineY),
-  ];
+  addText(lineCode, LINE_CODE_SIZE, PAGE_W - MARGIN - textWidth(lineCode) * LINE_CODE_SIZE, lineY);
+
+  let qr = null;
+  let floor = MARGIN;
+  if (label.code) {
+    addText(toLatin([label.code, label.note].filter(Boolean).join("  |  ")), META_SIZE, MARGIN, lineY + 4);
+    const code = qrcode(0, "M");
+    code.addData(labelQrText(label));
+    code.make();
+    qr = { code, size: QR_SIZE, x: PAGE_W - MARGIN - QR_SIZE, y: MARGIN };
+    const rows = [`Bottom : ${qtyText(label.bottom)}`, `Top : ${qtyText(label.top)}`];
+    const size = Math.min((USABLE_W - QR_SIZE - QR_GAP) / Math.max(...rows.map(textWidth)), 50 / CAP);
+    addText(rows[0], size, MARGIN, MARGIN + QR_SIZE - size * CAP - 4);
+    addText(rows[1], size, MARGIN, MARGIN + 6);
+    floor = MARGIN + QR_SIZE;
+  }
 
   const brand = layoutBrand(label.brand);
   const spec = [toLatin(label.size), toLatin(label.gsm), reamText(label.ream)].filter(Boolean).join(" - ") || "-";
-  const qty = `Bottom : ${qtyText(label.bottom)}   Top : ${qtyText(label.top)}`;
   const blocks = [
     { ...brand, gap: brand.size * LINE_GAP },
     { lines: [spec], size: fitSize(spec, SPEC_H), gap: 0 },
-    { lines: [qty], size: fitSize(qty, QTY_H), gap: 0 },
   ];
+  if (!label.code) {
+    const qty = `Bottom : ${qtyText(label.bottom)}   Top : ${qtyText(label.top)}`;
+    blocks.push({ lines: [qty], size: fitSize(qty, QTY_H), gap: 0 });
+  }
 
   // Sisa ruang dibagi rata di antara blok supaya halaman terisi seimbang.
   const top = lineY - 18;
   const used = blocks.reduce((sum, block) => sum + block.lines.length * block.size * CAP + (block.lines.length - 1) * block.gap, 0);
-  const space = (top - MARGIN - used) / blocks.length;
+  const space = (top - floor - used) / blocks.length;
   let y = top - space / 2;
   blocks.forEach((block, blockIndex) => {
     if (blockIndex) y -= space;
     block.lines.forEach((text, lineIndex) => {
       if (lineIndex) y -= block.gap;
       y -= block.size * CAP;
-      commands.push(drawText(text, block.size, (PAGE_W - textWidth(text) * block.size) / 2, y));
+      addText(text, block.size, (PAGE_W - textWidth(text) * block.size) / 2, y);
     });
   });
+  return { texts, qr };
+}
+
+// Kotak hitam QR, digabung per baris: [kolom, baris dari atas, panjang].
+function qrRuns(code) {
+  const count = code.getModuleCount();
+  const runs = [];
+  for (let row = 0; row < count; row += 1) {
+    for (let col = 0; col < count; col += 1) {
+      const start = col;
+      while (col < count && code.isDark(row, col)) col += 1;
+      if (col > start) runs.push([start, row, col - start]);
+    }
+  }
+  return runs;
+}
+
+function pageContent(label) {
+  const { texts, qr } = layoutLabel(label);
+  const commands = texts.map(({ text, size, x, y }) => (
+    `BT /F1 ${size.toFixed(2)} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${text.replace(/([\\()])/g, "\\$1")}) Tj ET`
+  ));
+  if (qr) {
+    const cell = qr.size / qr.code.getModuleCount();
+    const rects = qrRuns(qr.code).map(([col, row, length]) => (
+      `${(qr.x + col * cell).toFixed(3)} ${(qr.y + qr.size - (row + 1) * cell).toFixed(3)} ${(length * cell).toFixed(3)} ${cell.toFixed(3)} re`
+    ));
+    commands.push(...rects, "f");
+  }
   return commands.join("\n");
+}
+
+const escapeXml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+export function labelSvg(label) {
+  const { texts, qr } = layoutLabel(label);
+  const parts = texts.map(({ text, size, x, y }) => (
+    `<text x="${x.toFixed(2)}" y="${(PAGE_H - y).toFixed(2)}" font-size="${size.toFixed(2)}" textLength="${(textWidth(text) * size).toFixed(2)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${escapeXml(text)}</text>`
+  ));
+  if (qr) {
+    const cell = qr.size / qr.code.getModuleCount();
+    const path = qrRuns(qr.code).map(([col, row, length]) => `M${col} ${row}h${length}v1h-${length}z`).join("");
+    parts.push(`<path shape-rendering="crispEdges" transform="translate(${qr.x.toFixed(2)} ${(PAGE_H - qr.y - qr.size).toFixed(2)}) scale(${cell.toFixed(4)})" d="${path}"/>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAGE_W} ${PAGE_H}" font-family="Helvetica, Arial, sans-serif" font-weight="700" fill="#000">${parts.join("")}</svg>`;
+}
+
+const PRINT_ID = "label-print";
+
+export function clearLabelPrint() {
+  document.getElementById(PRINT_ID)?.remove();
+}
+
+// Buka dialog cetak HP/komputer: saat dicetak hanya label yang tampil, 1 label = 1 lembar.
+export function printLabels(labels) {
+  clearLabelPrint();
+  const root = document.createElement("div");
+  root.id = PRINT_ID;
+  root.innerHTML = `<style>
+    #${PRINT_ID} { display: none; }
+    @page { size: A4 landscape; margin: 0; }
+    @media print {
+      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      body > *:not(#${PRINT_ID}) { display: none !important; }
+      #${PRINT_ID} { display: block; }
+      #${PRINT_ID} svg { display: block; width: 297mm; height: 209.5mm; break-after: page; }
+      #${PRINT_ID} svg:last-child { break-after: auto; }
+    }
+  </style>${labels.map(labelSvg).join("")}`;
+  document.body.append(root);
+  window.print();
 }
 
 export function buildLabelPdf(labels) {

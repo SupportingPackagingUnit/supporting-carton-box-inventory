@@ -29,7 +29,8 @@ import { supabase } from "../lib/supabase";
 import { matchesSearch } from "../lib/search";
 import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
-import StickerPrintDialog from "../components/StickerPrintDialog";
+import LabelPrintDialog from "../components/LabelPrintDialog";
+import { stockLabelCode } from "../lib/qr";
 import NoticeDialog from "../components/NoticeDialog";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
@@ -119,7 +120,7 @@ export default function Inventory() {
   const [locationFilter, setLocationFilter] = useState("");
 
   const [selectedItem, setSelectedItem] = useState(null);
-  const [stickerJob, setStickerJob] = useState(null);
+  const [labelJob, setLabelJob] = useState(null);
   const [imageViewer, setImageViewer] = useState(null);
   const [zoom, setZoom] = useState(1);
 
@@ -1614,7 +1615,7 @@ export default function Inventory() {
                           Complete Sets
                         </th>
                         <th className="px-3 py-3 text-center">
-                          Stiker
+                          Label
                         </th>
 
                       </tr>
@@ -1648,13 +1649,16 @@ export default function Inventory() {
                           <td className="px-3 py-3 text-center">
                             <button
                               type="button"
-                              onClick={() => setStickerJob({
+                              onClick={() => setLabelJob({
                                 item: selectedItem,
                                 bottom: location.bottom,
                                 top: location.top,
+                                line: location.code,
+                                locationId: location.id,
+                                code: stockLabelCode(location.id, selectedItem.id),
                                 heading: `Stok di ${location.code}`,
                               })}
-                              title="Cetak stiker"
+                              title="Cetak label"
                               className="rounded-lg border border-gray-300 p-2 text-gray-700 hover:bg-gray-50"
                             >
                               <Printer size={16} />
@@ -1785,7 +1789,7 @@ export default function Inventory() {
         </div>
       )}
 
-      {stickerJob && <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />}
+      {labelJob && <LabelPrintDialog job={labelJob} onClose={() => setLabelJob(null)} />}
       <NoticeDialog type={actionError ? "error" : "success"} message={actionError || successMessage} onClose={() => { setActionError(""); setSuccessMessage(""); }} />
     </div>
   );
