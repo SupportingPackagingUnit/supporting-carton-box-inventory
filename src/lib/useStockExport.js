@@ -39,7 +39,7 @@ export function useStockExport() {
         fetchAll(() => supabase.from("inventory_balances").select("item_id, location_id, bottom_good, top_good").order("item_id").order("location_id")),
         fetchAll(() => supabase
           .from("inventory_position_balances")
-          .select("id, item_id, qty_bottom, qty_top, storage_positions!inner(location_id, column_code, row_number, level_number)")
+          .select("id, position_id, item_id, qty_bottom, qty_top, storage_positions!inner(location_id, column_code, row_number, level_number)")
           .order("id")),
       ]);
       if (locationRes.error) throw locationRes.error;
@@ -75,6 +75,8 @@ export function useStockExport() {
         if (!location || !item) continue;
         const list = result.get(locationId) || [];
         list.push({
+          positionId: row.position_id,
+          labelCode: `RAK-${row.id}`,
           line: position.column_code || location.code,
           rak: Number(position.row_number) || "",
           no: Number(position.level_number) || "",
@@ -102,7 +104,7 @@ export function useStockExport() {
         const top = Math.max(0, (Number(row.top_good) || 0) - sum.top);
         if (bottom <= 0 && top <= 0) continue;
         const list = result.get(locationId) || [];
-        list.push({ line: location.code, rak: "", no: "", item, bottom, top, note: "Belum ada posisi rak" });
+        list.push({ positionId: "", labelCode: `LN-${locationId}-${item.id}`, line: location.code, rak: "", no: "", item, bottom, top, note: "Belum ada posisi rak" });
         result.set(locationId, list);
       }
 

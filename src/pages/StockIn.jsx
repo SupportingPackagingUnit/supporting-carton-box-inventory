@@ -24,7 +24,8 @@ import { useAuth } from "../context/AuthContext";
 import { sortLocations } from "../lib/locations";
 import CurrentShiftHistory from "../components/CurrentShiftHistory";
 import NumericInput from "../components/NumericInput";
-import StickerPrintDialog from "../components/StickerPrintDialog";
+import LabelPrintDialog from "../components/LabelPrintDialog";
+import { stockLabelCode } from "../lib/qr";
 
 const initialForm = {
   item_id: "",
@@ -77,7 +78,7 @@ export default function StockIn() {
   const [searchHistory, setSearchHistory] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [notice, setNotice] = useState({ type: "", message: "" });
-  const [stickerJob, setStickerJob] = useState(null);
+  const [labelJob, setLabelJob] = useState(null);
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
   const [scanOpen, setScanOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -339,11 +340,24 @@ export default function StockIn() {
 
       const savedItem = itemMap.get(String(form.item_id));
       if (!editingId && savedItem) {
-        setStickerJob({
+        // Kode label memakai nomor transaksi, sama dengan cetak ulang dari riwayat.
+        const { data: saved } = await supabase
+          .from("stock_in_transactions")
+          .select("transaction_no")
+          .eq("created_by", user.id)
+          .eq("item_id", Number(form.item_id))
+          .eq("location_id", Number(selectedLocationId))
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        setLabelJob({
           item: savedItem,
           bottom: bottomQty,
           top: topQty,
-          heading: "Stock In tersimpan. Cetak stiker untuk barang ini.",
+          line: locations.find((location) => String(location.id) === String(selectedLocationId))?.code || "",
+          locationId: selectedLocationId,
+          code: saved?.transaction_no || stockLabelCode(selectedLocationId, form.item_id),
+          heading: "Stock In tersimpan. Cetak label untuk barang ini.",
         });
       }
 
@@ -874,13 +888,16 @@ export default function StockIn() {
                             {item && (
                               <button
                                 type="button"
-                                onClick={() => setStickerJob({
+                                onClick={() => setLabelJob({
                                   item,
                                   bottom: transaction.bottom_qty,
                                   top: transaction.top_qty,
+                                  line: locations.find((location) => String(location.id) === String(transaction.location_id))?.code || "",
+                                  locationId: transaction.location_id,
+                                  code: transaction.transaction_no,
                                   heading: `Cetak ulang ${transaction.transaction_no}`,
                                 })}
-                                title="Cetak stiker"
+                                title="Cetak label"
                                 className="rounded-lg p-2 text-gray-700 hover:bg-gray-100"
                               >
                                 <Printer size={17} />
@@ -986,8 +1003,8 @@ export default function StockIn() {
         </div>
       )}
       {scanOpen && <ScanItemDialog onDetected={handleScannedItem} onClose={() => setScanOpen(false)} />}
-      {stickerJob && (
-        <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />
+      {labelJob && (
+        <LabelPrintDialog job={labelJob} onClose={() => setLabelJob(null)} />
       )}
     </div>
   );

@@ -5,12 +5,12 @@ import { createPortal } from "react-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { sortLocations } from "../lib/locations";
-import StickerPrintDialog from "../components/StickerPrintDialog";
+import LabelPrintDialog from "../components/LabelPrintDialog";
 import NoticeDialog from "../components/NoticeDialog";
 import NumericInput from "../components/NumericInput";
 import QrScanner from "../components/QrScanner";
 import LocationPicker from "../components/LocationPicker";
-import { parseItemIdFromQr } from "../lib/qr";
+import { labelFromParams, labelParams, parseLabelQr, stockLabelCode } from "../lib/qr";
 import { matchesSearch } from "../lib/search";
 
 function formatNumber(value) {
@@ -77,14 +77,14 @@ export default function ScanItem() {
   const [balances, setBalances] = useState([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({ type: "", message: "" });
-  const [stickerJob, setStickerJob] = useState(null);
+  const [labelJob, setLabelJob] = useState(null);
   const closeNotice = useCallback(() => setNotice({ type: "", message: "" }), []);
 
-  const openItem = useCallback((id) => {
+  const openItem = useCallback((id, label = null) => {
     setScanning(false);
     setPickAction(null);
     setManualId("");
-    navigate(`/scan?item=${id}${moveMode ? "&action=move" : ""}`);
+    navigate(`/scan?${labelParams(label || { itemId: id })}${moveMode ? "&action=move" : ""}`);
   }, [navigate, moveMode]);
 
   // Daftar item untuk pencarian manual (tanpa scan).
@@ -102,13 +102,13 @@ export default function ScanItem() {
   }, [catalog, manualId]);
 
   const handleScanResult = useCallback((text) => {
-    const id = parseItemIdFromQr(text);
-    if (id) {
+    const label = parseLabelQr(text);
+    if (label) {
       if (navigator.vibrate) navigator.vibrate(60);
-      openItem(id);
+      openItem(label.itemId, label);
     } else {
       setScanning(false);
-      setNotice({ type: "error", message: "QR ini bukan stiker item CCBOX." });
+      setNotice({ type: "error", message: "QR ini bukan label CCBOX." });
     }
   }, [openItem]);
 
@@ -160,10 +160,13 @@ export default function ScanItem() {
   }, [moveMode, loading, item, balances, canManage]);
 
   function printRow(row) {
-    setStickerJob({
+    setLabelJob({
+      code: stockLabelCode(row.location_id, item.id),
       item,
       bottom: row.bottom_good,
       top: row.top_good,
+      line: row.location?.code || "",
+      locationId: row.location_id,
       heading: `Stok di ${row.location?.code || row.location_id}`,
     });
   }
@@ -229,7 +232,7 @@ export default function ScanItem() {
         p_top_qty: top,
         p_notes: actionForm.notes.trim() || null,
       });
-      job = { item, bottom, top, heading: `Dipindah ke ${destination?.code || "-"}`, message: `Item berhasil dipindah dari ${row.location?.code} ke ${destination?.code}.\nBottom ${formatNumber(bottom)} · Top ${formatNumber(top)}` };
+      job = { item, bottom, top, line: destination?.code || "", locationId: actionForm.destination, heading: `Dipindah ke ${destination?.code || "-"}`, message: `Item berhasil dipindah dari ${row.location?.code} ke ${destination?.code}.\nBottom ${formatNumber(bottom)} · Top ${formatNumber(top)}` };
     } else {
       if (!actionForm.reason.trim()) {
         setNotice({ type: "error", message: "Alasan koreksi wajib diisi." });
@@ -246,7 +249,7 @@ export default function ScanItem() {
         p_new_top: top,
         p_reason: actionForm.reason.trim(),
       });
-      job = { item, bottom, top, heading: `Saldo baru di ${row.location?.code || "-"}`, message: `Saldo di ${row.location?.code} dikoreksi menjadi Bottom ${formatNumber(bottom)} · Top ${formatNumber(top)}.` };
+      job = { item, bottom, top, line: row.location?.code || "", locationId: row.location_id, heading: `Saldo baru di ${row.location?.code || "-"}`, message: `Saldo di ${row.location?.code} dikoreksi menjadi Bottom ${formatNumber(bottom)} · Top ${formatNumber(top)}.` };
     }
 
     setSaving(true);
@@ -256,7 +259,7 @@ export default function ScanItem() {
       setAction(null);
       setNotice({ type: "success", message: job.message });
       if (job.bottom + job.top > 0) {
-        setStickerJob({ item: job.item, bottom: job.bottom, top: job.top, heading: job.heading });
+        setLabelJob({ ...job, code: stockLabelCode(job.locationId, job.item.id) });
       }
       await loadItem(item.id);
     } catch (error) {
@@ -269,7 +272,7 @@ export default function ScanItem() {
   const totalBottom = balances.reduce((sum, row) => sum + Number(row.bottom_good || 0), 0);
   const totalTop = balances.reduce((sum, row) => sum + Number(row.top_good || 0), 0);
 
-  const pickLabels = { move: "pindah", adjust: "koreksi", print: "cetak stikernya" };
+  const pickLabels = { move: "pindah", adjust: "koreksi", print: "cetak labelnya" };
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -278,7 +281,7 @@ export default function ScanItem() {
           <div className={`rounded-xl p-2.5 ${moveMode ? "bg-[#B08A5A]/15 text-[#7A5A35]" : "bg-green-50 text-[#426f21]"}`}>{moveMode ? <ArrowLeftRight size={25} /> : <QrCode size={25} />}</div>
           <div>
             <h1 className="text-2xl font-bold text-gray-800">{moveMode ? "Pindah Lokasi" : "Scan QR"}</h1>
-            <p className="text-sm text-gray-500">{moveMode ? "Scan stiker item yang akan dipindah." : "Scan stiker untuk melihat stok item."}</p>
+            <p className="text-sm text-gray-500">{moveMode ? "Scan label item yang akan dipindah." : "Scan label untuk melihat stok item."}</p>
           </div>
         </div>
         {!scanning && (
@@ -363,7 +366,7 @@ export default function ScanItem() {
                       {pickAction ? (
                         <button type="button" onClick={() => chooseRow(row)} className="ui-btn shrink-0 rounded-lg bg-[#8F6D43] px-4 py-2.5 text-sm font-bold text-white">Pilih</button>
                       ) : (
-                        <button type="button" onClick={() => printRow(row)} title="Cetak stiker" className="ui-btn inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
+                        <button type="button" onClick={() => printRow(row)} title="Cetak label" className="ui-btn inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium text-gray-700"><Printer size={15} /> Cetak</button>
                       )}
                     </li>
                   ))}
@@ -374,7 +377,7 @@ export default function ScanItem() {
                 <div className="space-y-2">
                   <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-500">Mau apa?</p>
                   <button type="button" onClick={() => startAction("move")} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#8F6D43] py-3.5 text-base font-bold text-white shadow-md"><ArrowLeftRight size={20} /> Pindah Lokasi</button>
-                  <button type="button" onClick={() => navigate(`/stock-out?item=${item.id}`)} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#A9472A] py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
+                  <button type="button" onClick={() => navigate(`/stock-out?${labelParams(labelFromParams(searchParams) || { itemId: item.id })}`)} className="ui-btn flex w-full items-center justify-center gap-2 rounded-xl bg-[#A9472A] py-3.5 text-base font-bold text-white shadow-md"><PackageMinus size={20} /> Stok Out item ini</button>
                   <div className="grid grid-cols-3 gap-2">
                     <button type="button" onClick={() => navigate(`/stock-in?item=${item.id}`)} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PackagePlus size={18} className="text-[#556B2F]" /> Stok In</button>
                     <button type="button" onClick={() => startAction("adjust")} className="ui-btn flex flex-col items-center gap-1 rounded-xl border-2 border-gray-200 py-2.5 text-xs font-semibold text-gray-700"><PencilLine size={18} className="text-amber-600" /> Koreksi saldo</button>
@@ -432,7 +435,7 @@ export default function ScanItem() {
         </ActionDialog>
       )}
 
-      {stickerJob && <StickerPrintDialog job={stickerJob} onClose={() => setStickerJob(null)} />}
+      {labelJob && <LabelPrintDialog job={labelJob} onClose={() => setLabelJob(null)} />}
       <NoticeDialog type={notice.type} message={notice.message} onClose={closeNotice} />
     </div>
   );
